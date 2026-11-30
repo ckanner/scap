@@ -14,6 +14,17 @@ SEED_BATCHES = 16
 SEED_ROWS = SEED_BATCH_ROWS * SEED_BATCHES
 SEED_USER_BYTES = SEED_ROWS * BLOB_BYTES
 SEED_ACKS = 1 + SEED_BATCHES
+SCOPES = {
+    name: {'deployment': '901', 'tenant': tenant, 'database': database,
+           'incarnation': '1', 'generation': '1'}
+    for name, tenant, database in (
+        ('cold-a', '7', '101'), ('cold-b', '7', '102'), ('cold-c', '7', '103'),
+        ('copy', '7', '201'), ('s2', '7', '301'), ('hot', '8', '401'))
+}
+PRINCIPALS = {'7': '11', '8': '22'}
+WORKER_INSTANCES = {'permits_seed': 72000, 'permits_cases': tuple(range(72001, 72011)),
+                    'faults': tuple(tuple(73000 + case * 3 + role for role in range(3))
+                                    for case in range(4))}
 
 DEADLINES = {
     'ordinary_ms': 30_000,
@@ -94,8 +105,21 @@ RESTORE = {
 BOUNDS = {
     'raw_bytes': 4 * GIB,
     'trace_rows': 500_000,
+    'trace_bytes': 128 * MIB,
+    'file_bytes': 128 * MIB,
+    'syscall_path_bytes': 4096,
+    'sdk_calls': 10_000,
+    'sdk_parallel': 16,
+    'capacity_pipe_line_bytes': 64 * MIB,
+    'capacity_pipe_total_bytes': 256 * MIB,
+    'capacity_pipe_rows': 100_000,
+    'capacity_history_bytes': 4 * GIB,
+    'capacity_history_rows': 4_000_000,
+    'capacity_open_requests': 64,
     's3_requests': 200_000,
     'sample_interval_ms': 100,
+    'sample_max_gap_ms': 2000,
+    'sample_endpoint_slack_ms': 2000,
     'samples': 40_000,
     'handlers': 32,
     'body_bytes': 64 * MIB,
@@ -140,6 +164,9 @@ KERNEL = {
     'pressure_touch_bytes': PAGE_BYTES,
     'filler_max_bytes': 64 * MIB,
     'filler_step_bytes': 65_536,
+    'unit_runtime_seconds': 180,
+    'helper_launch': 'owned_pre_exec_child_same_unit_namespace_before_original_scapd_exec',
+    'helpers_per_fault_unit': 1,
 }
 FAULT_CASES = (
     {'name': 'oom-before-head', 'fault': 'group_oom', 'cut': 'head_before_forward',
@@ -197,6 +224,7 @@ NEGATIVE_CONTROLS = (
     'wrong-binary-or-native-archive', 'changed-frozen-source', 'missing-resource-samples',
     'default-quota-shrunk', 'sparse-or-repeated-capacity-input', 'missing-capacity-ack',
     'missing-quota-tail', 'missing-over-quota-attempt',
+    'changed-capacity-page-count', 'changed-quota-authority',
 )
 POSITIVE_CONTROLS = ('irrelevant-summary-changed', 'bounded-s2-prepermit-metadata-gets')
 
@@ -208,6 +236,9 @@ PLAN = {
     'seed': {'blob_bytes': BLOB_BYTES, 'batch_rows': SEED_BATCH_ROWS,
              'batches': SEED_BATCHES, 'user_bytes': SEED_USER_BYTES,
              'original_acknowledgements': SEED_ACKS},
+    'scopes': SCOPES,
+    'principals': PRINCIPALS,
+    'worker_instances': WORKER_INSTANCES,
     'permit_cases': PERMIT_CASES,
     'permit_probes': PERMIT_PROBES,
     'restore_phases': RESTORE_PHASES,

@@ -1,0 +1,117 @@
+name: Fixed capacity and daemon resource recovery contracts
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resource-recovery-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actual:
+    name: Actual ${{ matrix.profile }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: permits-v1
+            build: service
+            minutes: 120
+          - profile: daemon-faults-v1
+            build: service
+            minutes: 120
+          - profile: capacity-gib1-v1
+            build: network
+            minutes: 120
+          - profile: capacity-default-quota-v1
+            build: network
+            minutes: 240
+    env:
+      CARGO_BUILD_JOBS: 2
+      CXXFLAGS: -g0
+      LIBCLANG_PATH: /usr/lib/llvm-18/lib
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUTF8: '1'
+      SCAP_RECOVERY_PROFILE: ${{ matrix.profile }}
+      SCAP_RECOVERY_BUILD: ${{ matrix.build }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install native and observation prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libclang-18-dev strace
+          rustup toolchain install 1.90.0 --profile minimal
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.16.0'
+      - name: Qualify the fixed filesystem and kernel requirements
+        run: |
+          mkdir "$RUNNER_TEMP/scap-recovery-evidence"
+          python3 -B experiments/resource-recovery-stress/run.py \
+            --profile "$SCAP_RECOVERY_PROFILE" --preflight-only \
+            --private-root "$RUNNER_TEMP" \
+            --evidence "$RUNNER_TEMP/scap-recovery-evidence/preflight"
+      - name: Check independent readers and directed fixture units
+        run: |
+          python3 -B -m unittest discover -s experiments/resource-recovery-stress -p 'test_*.py' -v
+          node --check experiments/resource-recovery-stress/probe.mjs
+      - name: Fetch pinned authenticated local S3 backend
+        run: |
+          mkdir "$RUNNER_TEMP/scap-recovery-tools"
+          curl --fail --location --retry 3 --proto '=https' --tlsv1.2 \
+            https://github.com/seaweedfs/seaweedfs/releases/download/4.51/linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/scap-recovery-tools/weed.tar.gz"
+          echo "c03be37416a8ee672c77766e20b22a4e1430744c3af2668599a4b6eeaec14cee  $RUNNER_TEMP/scap-recovery-tools/weed.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/scap-recovery-tools/weed.tar.gz" -C "$RUNNER_TEMP/scap-recovery-tools" weed
+      - name: Build the complete current locked candidate
+        run: |
+          python3 -B "experiments/object-$SCAP_RECOVERY_BUILD/build.py" \
+            --target-dir "$RUNNER_TEMP/scap-recovery-release" \
+            --evidence "$RUNNER_TEMP/scap-recovery-evidence/build"
+      - name: Observe the complete fixed actual profile once
+        run: |
+          arguments=(--profile "$SCAP_RECOVERY_PROFILE" \
+            --evidence "$RUNNER_TEMP/scap-recovery-evidence/run" \
+            --private-root "$RUNNER_TEMP" \
+            --weed "$RUNNER_TEMP/scap-recovery-tools/weed" \
+            --build-record "$RUNNER_TEMP/scap-recovery-evidence/build/build.json")
+          if [ "$SCAP_RECOVERY_BUILD" = service ]; then
+            arguments+=(--server "$RUNNER_TEMP/scap-recovery-release/release/scapd" --node "$(command -v node)")
+          else
+            arguments+=(--worker "$RUNNER_TEMP/scap-recovery-release/release/scap-object-network")
+          fi
+          python3 -B experiments/resource-recovery-stress/run.py "${arguments[@]}" \
+            > "$RUNNER_TEMP/scap-recovery-evidence/original-run.stdout" \
+            2> "$RUNNER_TEMP/scap-recovery-evidence/original-run.stderr"
+      - name: Independently audit originals and applicable semantic controls
+        run: |
+          python3 -B experiments/resource-recovery-stress/controls.py \
+            "$RUNNER_TEMP/scap-recovery-evidence/run" \
+            --output "$RUNNER_TEMP/scap-recovery-evidence/counterfactuals" \
+            > "$RUNNER_TEMP/scap-recovery-evidence/independent-controls.json"
+      - name: Package originals and counterfactuals without expanding hard links
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/scap-recovery-public"
+          tar -cf - -C "$RUNNER_TEMP/scap-recovery-evidence" . \
+            | gzip -1 > "$RUNNER_TEMP/scap-recovery-public/scap-recovery-evidence.tar.gz"
+          cd "$RUNNER_TEMP/scap-recovery-public"
+          sha256sum scap-recovery-evidence.tar.gz > scap-recovery-evidence.tar.gz.sha256
+      - name: Retain original successes, NOT_RUN and failures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-evidence
+          path: ${{ runner.temp }}/scap-recovery-public
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

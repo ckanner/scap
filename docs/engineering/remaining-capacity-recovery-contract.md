@@ -1,9 +1,22 @@
 # 当前候选的容量与资源恢复合同
 
-状态：先行设计，实际执行均为 **NOT_RUN**。本合同承接
+状态：设计和独立夹具实现完成，当前候选实际执行均为 **NOT_RUN**。本合同承接
 [资源组合计划](resource-recovery-stress-plan.md)和[整体台账 R3](status-2026-11-30.md)，
 版本化输入位于 [resource-recovery-stress/spec.py](../../experiments/resource-recovery-stress/spec.py)。
-先提交本设计及 spec，再实现新夹具；不修改既有实验，不把历史通过结果转给新候选。
+本设计及 spec 已先行提交，再实现新夹具；不修改既有实验，不把历史通过结果转给新候选。
+
+实现核对补充：旧 capacity 的逐次 `session_info` 和 `authority_info` 响应未完整保留，
+不足以独立证明默认 10 GiB 填充循环的页边界及 quota 拒绝前后 HEAD 相等。
+新装配只继承原 Capacity 并 override `new_worker`，构造直接 exec 同一正式二进制的
+TeeWorker。原 `stdin.write`、`stdout.readline` 逐字 UTF-8 JSON 行由薄 tee 保存，
+绑定原 owned PID、worker、单调时刻和方向序号；不重新序列化解析后的值冒充原件。
+不改旧模块全局 Worker，不增加任何 session_info/HEAD GET/SQL 调用，不改原循环。
+pipe 单行64MiB、总256MiB、100,000条，超出即保留失败；另外每个观测日志限128MiB。
+新增负控分别伪造原 page_count 和 quota 前后 authority，须在更新外层 hash 后由语义
+guard 拒绝。小组合的 SDK 命令限10,000个、并行16，正式工作量保持上表值。
+容量原历史另有4GiB/4,000,000行观察上限；新的独立 reader 流式核对每次 S3 请求、
+转发、上游和下游响应，至多保留64个未完成请求，仅归档必要的 HEAD/Result 原见证及
+冷恢复键集合。该上限约束观察文件和 reader，不缩小10GiB数据库或改动生产网络预算。
 
 ## 1. 要关闭的缺口与结论边界
 
@@ -31,8 +44,9 @@ S2 取得 permit **以前**会 exact GET 有限 intent/状态元数据。因此�
 不读源 payload、不创建目标 payload、不创建本地恢复 image，而不是禁止所有 S3 GET。
 oracle 根据实际观察的 SCAPOBJ2 frame kind 和永久键区分元数据与 payload，不能只凭
 控制器给出的阶段名称。
-Copying 阶段的 S2 前置读还须同时满足：只读该原 restore 的 descriptor/binding/slot
-元数据与目标 HEAD、至多32次/1MiB；源数据树 chunk/node/manifest 和任何 target PUT
+Copying 阶段的 S2 前置读还须同时满足：只读该原 restore 的 descriptor/binding、
+同创建身份的 abort-proof/restore-completion 元数据（包含实际404）与目标 HEAD、
+至多32次/1MiB；源数据树 chunk/node/manifest 和任何 target PUT
 均不得出现在被拒绝的调用中。这个小上界是观察合同，不会改动生产预算。
 
 cold/COPY 的暂停点是已到达透明代理、尚未转发的实际 chunk GET；S2 也暂停实际源
@@ -62,6 +76,10 @@ gate 超时、未命中目标或错误请求命中都失败，不改成延迟一
 | 32 MiB 组合实际运行总上限 | permits 1800 秒；daemon faults 1200 秒；每个原 case 只执行一次 |
 | 原始 body / 事件 / S3 请求 / sampler | 4 GiB / 500,000 条 / 200,000 次 / 每 100 ms，最多 40,000 条 |
 | 组合启动空闲 / 运行空闲保护 | 16 GiB / 4 GiB，仅检查本实验实际使用的文件系统 |
+
+daemon采样在原正式exe验证及syscall observer附着后开始。作为测量资格，最大实际sample
+gap与ready/terminal两端slack均固定2,000ms；reader独立检查首末样本和全跨度。原进程终止态
+RSS不可用单列，不能填0；至少一个正式daemon RSS/HWM/线程样本必须有效，样本最大值仍不是硬峰。
 
 HTTP transport、output pool、S2 admission 和所有总量同时冻结在 spec；运行 config 必须
 逐字段相等。禁用 group commit、read-pool、owner controller、自动重试和 GC DELETE，
@@ -129,6 +147,10 @@ daemon，也不能提供数据库恢复的 PASS。oracle 要求：gate 前正式
 原 cgroup `memory.events.oom_kill` 与 `oom_group_kill` 增长；原 systemd Result=oom-kill；
 正式 scapd 原 PID/start ticks/可执行文件身份对应的实际 SIGKILL 退出；整个组最终为空。
 仅助手死亡、controller SIGKILL、helper 打印成功、未实际 OOM 都是失败。
+助手由owned pre-exec observer在已经配置好的unit namespace内启动，随后observer原PID
+直接exec正式scapd；不借助另一个ExecStartPost命令猜测挂载是否共享。原助手PID、start ticks、
+argv、cgroup、mount namespace inode与父PID均保留，reader核对与daemon同一组/namespace。
+每个fault unit恰好一个助手，recovery unit无助手；helper提前失败使原例失败，unit整体回收。
 
 转发前切点要求 HEAD 未改变，原 pending Request 的冷 lookup 为 Unknown；之后可以
 对**同一身份**执行一次正式 cancel，确认屏障。HEAD 上游 200 切点要求未将200转发给
