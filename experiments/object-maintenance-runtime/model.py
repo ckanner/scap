@@ -310,3 +310,71 @@ def promote(copied, required, *, verify=True):
         return False
     require(required <= copied, 'copy-omitted-retained-root')
     return True
+
+
+@dataclass(frozen=True)
+class CaptureBoundary:
+    """A capture's fixed admission, not a later controller's current window."""
+    epoch: int
+    full: bool
+
+    @property
+    def trigger_epoch(self):
+        return self.epoch if self.full else None
+
+    def complete(self, captured_through):
+        # Half-window capture is useful, but supplies no full-window boundary.
+        return captured_through if self.trigger_epoch is None else self.trigger_epoch
+
+
+def capture_due(epoch, full, captured_through, interval=1):
+    return full and epoch - captured_through >= interval
+
+
+@dataclass(frozen=True)
+class OwnerAuthority:
+    serial: int = 1
+    owner_reference: str = 'current-claimed-owner'
+    maintenance_pending: str | None = None
+    active: bool = False
+    need_activation: bool = True
+    # Independent evidence, not a production HEAD field.
+    active_publications: int = 0
+
+    def check(self):
+        require(self.need_activation or (self.active and self.active_publications == 1),
+                'activation-flag-cleared-without-publication')
+
+
+def owner_active(head, reference):
+    if head.maintenance_pending is not None or head.active or reference != head.owner_reference:
+        return None
+    return Candidate(head.serial, replace(head, serial=head.serial + 1, active=True,
+                     need_activation=False, active_publications=1))
+
+
+@dataclass(frozen=True)
+class RetirementDecision:
+    expected_serial: int = 1
+    mode: str = 'explicit'
+    source: str = 'original-deletion-identity'
+
+
+@dataclass(frozen=True)
+class RetirementAuthority:
+    serial: int = 1
+    source: str = 'original-deletion-identity'
+    gc_enabled: bool = True
+    pending: RetirementDecision | None = None
+
+    def check(self):
+        if self.pending is not None:
+            require(self.pending.mode == 'explicit', 'gc-policy-expanded-to-final-seal')
+            require(self.pending.source == self.source, 'retirement-source-retargeted')
+            require(self.pending.expected_serial + 1 == self.serial, 'retirement-admission-retargeted')
+
+
+def retirement_admit(head, original):
+    if original.mode != 'explicit' or original.source != head.source or original.expected_serial != head.serial or head.pending is not None:
+        return None
+    return Candidate(head.serial, replace(head, serial=head.serial + 1, pending=original))

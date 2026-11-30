@@ -76,11 +76,32 @@ class ModelTests(unittest.TestCase):
 
     def test_each_broken_alternative_has_a_specific_counterexample(self):
         results = check_model.controls()
-        self.assertEqual(len(results), 11)
+        self.assertEqual(len(results), 15)
         self.assertTrue(all(result['status'] == 'KILLED' and result['witness'] for result in results))
 
+    def test_half_window_capture_does_not_consume_later_full_window_capture(self):
+        report = check_model.full_window_capture_progress()
+        self.assertIsNone(report['early_trigger'])
+        self.assertEqual(report['full_trigger'], 1)
+        self.assertTrue(report['early_capture_keeps_full_window_due'])
+        self.assertTrue(report['restart_keeps_completed_boundary'])
+
+    def test_only_actual_owner_active_publication_clears_activation_progress(self):
+        report = check_model.owner_active_publication_progress()
+        self.assertFalse(report['historical_marker_clears_flag'])
+        self.assertFalse(report['failed_cas_clears_flag'])
+        self.assertTrue(report['actual_same_cas_clears_flag'])
+        self.assertEqual(report['maintenance_attempts_charged'], 0)
+
+    def test_retirement_requires_explicit_original_identity_and_admission(self):
+        report = check_model.explicit_retirement_identity()
+        self.assertFalse(report['gc_alone_authorizes_final_seal'])
+        self.assertTrue(report['original_identity_retained'])
+        self.assertTrue(report['late_first_dispatch_fenced'])
+        self.assertTrue(report['old_cas_fenced'])
+
     def test_counter_and_bounded_fixture_meanings_are_not_runtime_claims(self):
-        self.assertEqual(spec.STATUS, 'DESIGN_NOT_IMPLEMENTED')
+        self.assertEqual(spec.STATUS, 'MODEL_ONLY')
         self.assertEqual(spec.ACTUAL_DRAFT['transcript'], 'NOT_FROZEN')
         self.assertEqual(spec.ACTUAL_DRAFT['original_executes'],
                          spec.ACTUAL_DRAFT['scopes'] * spec.ACTUAL_DRAFT['full_windows_per_scope']

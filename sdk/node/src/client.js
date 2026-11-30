@@ -5,6 +5,7 @@ import * as wire from './wire.js';
 import * as ownerPlan from './owner_plan_wire.js';
 import * as snapshot from './snapshot_wire.js';
 import * as maintenance from './maintenance_wire.js';
+import * as maintenanceProtocol from './maintenance_protocol.js';
 import { Transport } from './transport.js';
 
 export { ClientError, RemoteError, UnknownError, CommittedResultError, RouteError } from './errors.js';
@@ -18,6 +19,7 @@ export { OwnerControllerFleet } from './controller_fleet.js';
 export { ControllerHttp } from './controller_http.js';
 export { readControllerEntries, readControllerConfiguration, runControllerFleet } from './controller_process.js';
 export { createControllerPolicy } from './controller_policy.js';
+export { policy as createMaintenancePolicy, policyDigest as maintenancePolicyDigest } from './maintenance_protocol.js';
 export { OwnerReconcileError } from './errors.js';
 export { decodeResult, validateResult } from '../../node-codec/src/codec.js';
 
@@ -66,6 +68,7 @@ export class Client {
 
   #call(action, decode, options) {
     const snapshotAction = action.operation.startsWith('snapshot_');
+    const maintenanceAction = action.operation.startsWith('maintenance_') && action.operation !== 'maintenance_status';
     const reference = Object.freeze({ scope: this.#scope, operation: action.operation,
       ...(action.request === undefined ? {} : { request: action.request }),
       ...(action.nonce === undefined ? {} : { nonce: action.nonce }),
@@ -76,11 +79,14 @@ export class Client {
       ...(action.batch_serial === undefined ? {} : { batchSerial: action.batch_serial }),
       ...(action.generation === undefined ? {} : { storageGeneration: action.generation }),
       ...(action.after === undefined ? {} : { after: action.after }),
-      ...(action.input === undefined ? {} : snapshotAction ? { snapshotInput: action.input } : { ownerInput: action.input }),
+      ...(action.input === undefined || maintenanceAction ? {} : snapshotAction ? { snapshotInput: action.input } : { ownerInput: action.input }),
       ...(action.identity === undefined ? {} : snapshotAction ? { snapshotIdentity: action.identity } : { ownerIdentity: action.identity }),
       ...(action.plan === undefined ? {} : { ownerPlan: action.plan }),
       ...(action.reference === undefined ? {} : { snapshotReference: action.reference }),
-      ...(action.limits === undefined ? {} : { snapshotLimits: action.limits }) });
+      ...(action.limits === undefined ? {} : { snapshotLimits: action.limits }),
+      ...(maintenanceAction ? { maintenanceInput: Object.freeze({ ...action }) } : {}),
+      ...(action.intent === undefined ? {} : { maintenanceIntent: action.intent }),
+      ...(action.step === undefined ? {} : { maintenanceStep: action.step }) });
     return this.#transport.call({ version: 1, scope: this.#scope, ...action }, reference, decode, options);
   }
 
@@ -100,6 +106,31 @@ export class Client {
   maintenanceStatus(options) {
     return this.#call({ operation: 'maintenance_status' },
       (value) => maintenance.status(value, this.#scope), options);
+  }
+
+  #maintenance(operation, input, options) {
+    const action = Object.freeze({ operation, ...input });
+    return this.#call(action, (value) => maintenance.result(value, this.#scope, action), options);
+  }
+
+  maintenanceConfigure(input, options) {
+    return this.#maintenance('maintenance_configure', maintenanceProtocol.configureInput(input), options);
+  }
+
+  maintenanceAccept(input, options) {
+    return this.#maintenance('maintenance_accept', { input: maintenanceProtocol.acceptInput(input) }, options);
+  }
+
+  maintenanceAdvance(input, options) {
+    return this.#maintenance('maintenance_advance', maintenanceProtocol.advanceInput(input), options);
+  }
+
+  maintenancePause(input, options) {
+    return this.#maintenance('maintenance_pause', maintenanceProtocol.pauseInput(input), options);
+  }
+
+  maintenanceCancel(input, options) {
+    return this.#maintenance('maintenance_cancel', maintenanceProtocol.cancelInput(input), options);
   }
 
   guardedStatus(workerInstance, options) {

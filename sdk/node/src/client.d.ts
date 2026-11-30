@@ -168,6 +168,10 @@ export interface OperationReference {
   readonly snapshotIdentity?: SnapshotIdentity;
   readonly snapshotReference?: SnapshotRef;
   readonly snapshotLimits?: SnapshotLimits;
+  /** Complete immutable original management call; never an instruction to retry it. */
+  readonly maintenanceInput?: MaintenanceMutation;
+  readonly maintenanceIntent?: MaintenanceIntentRef;
+  readonly maintenanceStep?: MaintenanceAdvanceStep;
 }
 
 export interface SnapshotIdentity { readonly creator: Decimal; readonly operation: Decimal }
@@ -235,10 +239,159 @@ export interface MaintenanceWindow {
   /** Includes admission space for the maximum encoded result, not only count. */
   readonly full: boolean;
 }
+export interface MaintenancePolicy {
+  readonly version: 1;
+  readonly creator: Decimal;
+  readonly close_full: boolean;
+  readonly capture_every_closed_windows: Decimal | null;
+  readonly keep_last_managed_points: number;
+  readonly compact_every_closed_windows: Decimal | null;
+  readonly gc: boolean;
+  readonly sweep_interval_ms: Decimal;
+  readonly owner_policy_digest: string | null;
+  readonly activate_after_compaction: boolean;
+  readonly max_allocated_generations: Decimal;
+  readonly max_snapshot_attempts: Decimal;
+  readonly max_activation_attempts: Decimal;
+  readonly step_timeout_ms: Decimal;
+  readonly recovery_timeout_ms: Decimal;
+}
+/** Copies and validates the complete fixed policy. All u64 values stay decimal strings. */
+export function createMaintenancePolicy(input: MaintenancePolicy): MaintenancePolicy;
+/** SCAPMAINTENANCEPOLICY1 plus NUL and the ordered HTTP canonical projection. */
+export function maintenancePolicyDigest(input: MaintenancePolicy): string;
+export interface MaintenanceIntentRef {
+  readonly policy_epoch: Decimal;
+  readonly intent_serial: Decimal;
+  readonly intent_hash: string;
+}
+export interface MaintenanceNamedCreation {
+  readonly creator: Decimal;
+  readonly operation: Decimal;
+  readonly name_hash: string;
+  readonly descriptor_hash: string;
+}
+export interface MaintenanceNamedDeletion {
+  readonly kind: 'abort' | 'delete';
+  readonly principal: Decimal;
+  readonly operation: Decimal;
+  readonly expected_name_revision: Decimal;
+  readonly expected_head_revision: Decimal | null;
+  readonly nonce: Decimal;
+  readonly descriptor_hash: string;
+}
+export type MaintenanceRetirementSource = Readonly<{ kind: 'direct' }> |
+  Readonly<{ kind: 'named'; creation: MaintenanceNamedCreation; deletion: MaintenanceNamedDeletion }>;
+export type MaintenanceAction =
+  Readonly<{ kind: 'close_full' | 'capture' | 'compact' | 'gc_page' | 'owner_activate' }> |
+  Readonly<{ kind: 'release'; reference: SnapshotRef }> |
+  Readonly<{ kind: 'retire_storage'; source: MaintenanceRetirementSource }>;
+export interface AcceptMaintenanceInput {
+  readonly expected_head_serial: Decimal;
+  readonly policy_epoch: Decimal;
+  readonly mode: 'automatic' | 'explicit';
+  readonly action: MaintenanceAction;
+}
+export type MaintenanceAdoption = Readonly<{ kind: 'none' }> |
+  Readonly<{ kind: 'copy'; plan_serial: Decimal }> |
+  Readonly<{ kind: 'sweep'; batch_serial: Decimal }>;
+export interface ConfigureMaintenanceInput {
+  readonly expected_head_serial: Decimal;
+  readonly expected_policy_epoch: Decimal | null;
+  readonly policy: MaintenancePolicy;
+  readonly enabled: boolean;
+  readonly initial_snapshot_limits: SnapshotLimits | null;
+  readonly adoption: MaintenanceAdoption;
+}
+export interface PauseMaintenanceInput {
+  readonly expected_head_serial: Decimal;
+  readonly policy_epoch: Decimal;
+}
+export type MaintenanceCancelTarget = Readonly<{ kind: 'accepted'; intent: MaintenanceIntentRef }> |
+  Readonly<{ kind: 'admission'; input: AcceptMaintenanceInput }>;
+export interface CancelMaintenanceInput {
+  readonly expected_head_serial: Decimal;
+  readonly target: MaintenanceCancelTarget;
+  readonly pause_after: boolean;
+}
+export type MaintenanceAdvanceStep = Readonly<{ kind: 'close_full' | 'capture' | 'release' |
+  'compact_copy' | 'compact_promote' | 'gc_discover' | 'gc_dispose' | 'owner_prepare' | 'retire_storage' }> |
+  Readonly<{ kind: 'owner_claim' | 'owner_resume'; expected_worker_instance: Decimal }>;
+export interface AdvanceMaintenanceInput {
+  readonly intent: MaintenanceIntentRef;
+  readonly step: MaintenanceAdvanceStep;
+}
+export type MaintenanceMutation =
+  Readonly<{ operation: 'maintenance_configure' } & ConfigureMaintenanceInput> |
+  Readonly<{ operation: 'maintenance_accept'; input: AcceptMaintenanceInput }> |
+  Readonly<{ operation: 'maintenance_advance' } & AdvanceMaintenanceInput> |
+  Readonly<{ operation: 'maintenance_pause' } & PauseMaintenanceInput> |
+  Readonly<{ operation: 'maintenance_cancel' } & CancelMaintenanceInput>;
+export interface MaintenanceGcCursor {
+  readonly round: Decimal;
+  readonly through_generation: Decimal;
+  readonly generation: Decimal;
+  readonly after: string | null;
+  readonly at_round_end: boolean;
+}
+export interface MaintenanceProgress {
+  readonly closed_through_epoch: Decimal;
+  /** Only full-window capture earns this progress; an explicit partial capture does not. */
+  readonly captured_through_epoch: Decimal;
+  readonly compacted_through_epoch: Decimal;
+  readonly snapshot_attempts: Decimal;
+  readonly activation_attempts: Decimal;
+  readonly need_activation: boolean;
+  readonly gc: MaintenanceGcCursor;
+}
+export type MaintenanceWork = Readonly<{ kind: 'close_full' | 'capture' | 'release' | 'compact' |
+  'owner_activate' | 'retire_storage' }> |
+  Readonly<{ kind: 'gc_page'; phase: Readonly<{ kind: 'discover' }> |
+    Readonly<{ kind: 'batch'; batch_serial: Decimal }> }>;
+export type MaintenanceOriginalPayload =
+  Readonly<{ kind: 'close_full'; request_epoch: Decimal;
+    window: Readonly<{ epoch: Decimal; root: string; count: number; result_bytes: Decimal }>;
+    retention: Readonly<{ max_entries: number; max_result_bytes: Decimal }>; nonce: Decimal }> |
+  Readonly<{ kind: 'capture'; input: PrepareSnapshotInput; point: SnapshotPoint;
+    limits: SnapshotLimits; trigger_epoch: Decimal | null }> |
+  Readonly<{ kind: 'release'; reference: SnapshotRef }> |
+  Readonly<{ kind: 'compact'; plan_serial: Decimal; source: Decimal; target: Decimal;
+    basis_hash: string; trigger_epoch: Decimal; adoption: null |
+      Readonly<{ adopted_from_format: 6 | 7 | 8 | 9; original_basis_hash: string }> }> |
+  Readonly<{ kind: 'gc_page'; cursor: MaintenanceGcCursor }> |
+  Readonly<{ kind: 'owner_activate'; input: PrepareOwnerInput; owner_policy_digest: string }> |
+  Readonly<{ kind: 'retire_storage'; source: MaintenanceRetirementSource }>;
+export interface MaintenanceOriginal {
+  readonly admission: AcceptMaintenanceInput;
+  readonly accepted_revision: Decimal;
+  readonly payload: MaintenanceOriginalPayload;
+}
+export interface MaintenanceIntent {
+  readonly reference: MaintenanceIntentRef;
+  readonly original: MaintenanceOriginal;
+  readonly work: MaintenanceWork;
+}
+export interface MaintenanceReceipt {
+  readonly reference: MaintenanceIntentRef;
+  readonly terminal_serial: Decimal;
+  readonly outcome: 'completed' | 'cancelled_past_unknown' | 'cancelled_admission';
+}
+export interface MaintenanceSlot {
+  readonly version: 1;
+  readonly policy_epoch: Decimal;
+  readonly policy: MaintenancePolicy;
+  readonly policy_digest: string;
+  readonly enabled: boolean;
+  readonly issued_through: Decimal;
+  readonly pending: MaintenanceIntent | null;
+  readonly last: MaintenanceReceipt | null;
+  readonly progress: MaintenanceProgress;
+  readonly managed_snapshots: readonly SnapshotRef[];
+}
 export interface MaintenanceStatus {
   readonly version: 1;
   readonly status: DatabaseStatus;
-  readonly head_format: 6 | 7 | 8 | 9;
+  readonly head_format: 6 | 7 | 8 | 9 | 10;
   readonly current_window: MaintenanceWindow;
   readonly windows: readonly MaintenanceWindow[];
   readonly snapshots: {
@@ -247,7 +400,8 @@ export interface MaintenanceStatus {
     readonly gross_logical_bytes: Decimal;
     readonly limits: SnapshotLimits | null;
   };
-  readonly maintenance: null;
+  /** Required and non-null for HEAD10; null for HEAD6–9. Observation only. */
+  readonly maintenance: MaintenanceSlot | null;
 }
 
 export interface OwnerIdentity { readonly creator: Decimal; readonly operation: Decimal }
@@ -686,6 +840,12 @@ export class Client {
   status(options?: CallOptions): Promise<DatabaseStatus>;
   /** Fresh ADMIN metadata; no image recovery, payload traversal or mutation. */
   maintenanceStatus(options?: CallOptions): Promise<MaintenanceStatus>;
+  /** Each mutation issues one original POST and preserves its full input on UNKNOWN. */
+  maintenanceConfigure(input: ConfigureMaintenanceInput, options?: CallOptions): Promise<MaintenanceStatus>;
+  maintenanceAccept(input: AcceptMaintenanceInput, options?: CallOptions): Promise<MaintenanceStatus>;
+  maintenanceAdvance(input: AdvanceMaintenanceInput, options?: CallOptions): Promise<MaintenanceStatus>;
+  maintenancePause(input: PauseMaintenanceInput, options?: CallOptions): Promise<MaintenanceStatus>;
+  maintenanceCancel(input: CancelMaintenanceInput, options?: CallOptions): Promise<MaintenanceStatus>;
   /** Guard the receiving service instance without requiring it to own the database. */
   guardedStatus(workerInstance: Decimal, options?: CallOptions): Promise<DatabaseStatus>;
   open(options?: CallOptions): Promise<DatabaseStatus>;
@@ -782,7 +942,7 @@ export interface ControllerReport {
   readonly scope: Scope;
   readonly policyDigest: string;
   readonly state: 'healthy' | 'waiting' | 'prepared' | 'claimed' | 'cancelling' | 'aborted' | 'active_observed' |
-    'fenced' | 'blocked' | 'unknown';
+    'fenced' | 'blocked' | 'unknown' | 'maintenance_pending' | 'maintenance_observed';
   readonly reason: string;
   readonly currentAuthority: DatabaseStatus | null;
   readonly acceptedPhase: OwnerPlan['phase']['kind'] | null;
@@ -790,6 +950,8 @@ export interface ControllerReport {
   readonly mutations: number;
   readonly recoveryBudget: boolean;
   readonly pastUnknown: boolean;
+  readonly maintenance: MaintenanceStatus | null;
+  readonly workDomain: 'owner' | 'maintenance';
   /** Latest uncertain original call only; pastUnknown is not reset by later observations. */
   readonly lastUncertainCall: { readonly operation: string; readonly request?: string; readonly reference?: string } | null;
   readonly nativeSession: 'NOT_CERTIFIED';
@@ -799,9 +961,10 @@ export interface ControllerReport {
 export class OwnerController {
   /** Injected fetch must honor the owned-resource contract; the default fleet transport supplies it. */
   constructor(options: { readonly policy: ControllerPolicy; readonly token: string; readonly fetch: typeof globalThis.fetch;
-    readonly previousPolicies?: readonly ControllerPolicy[] });
+    readonly previousPolicies?: readonly ControllerPolicy[]; readonly maintenance?: MaintenanceControllerConfiguration });
   readonly policy: ControllerPolicy;
   readonly needsRecovery: boolean;
+  readonly recoveryClass: 'owner' | 'maintenance' | null;
   readonly nextTickAt: number;
   readonly lastReport: ControllerReport | null;
   tick(options?: CallOptions): Promise<ControllerReport>;
@@ -861,12 +1024,20 @@ export class OwnerControllerFleet {
   poll(): ControllerFleetSnapshot & { readonly started: number };
   /** Latest completed report per Scope only, not a durable or complete event log. */
   takeReports(): readonly (ControllerReport | ControllerFailureReport)[];
+  /** Join the currently dispatched finite set of ticks; send no request and leave admission open. */
+  join(): Promise<void>;
   close(): Promise<void>;
 }
 export interface ControllerEntry {
   readonly policy: ControllerPolicy;
   readonly token: string;
   readonly previousPolicies?: readonly ControllerPolicy[];
+  readonly maintenance?: MaintenanceControllerConfiguration;
+}
+export interface MaintenanceControllerConfiguration {
+  /** Current explicit administrator-approved policy; the controller never installs it implicitly. */
+  readonly policy: MaintenancePolicy;
+  readonly previousPolicies?: readonly MaintenancePolicy[];
 }
 export interface ControllerConfiguration {
   readonly revision: Decimal | null;

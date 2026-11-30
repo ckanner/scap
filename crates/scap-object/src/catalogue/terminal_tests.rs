@@ -2,6 +2,249 @@ use super::*;
 use crate::catalogue::tests::{
     abort, catalogue, deadline, delete, descriptor, input, stage, Fault, Memory, CREATOR,
 };
+use crate::maintenance::{
+    AcceptMaintenance, CancelMaintenance, CancelTarget, ConfigureMaintenance, IntentRef,
+    MaintenanceAction, MaintenanceAdoption, MaintenanceMode, RetirementSource,
+};
+
+fn maintenance_retirement(cat: &Catalogue, creation: &Creation) -> (Database, Head, IntentRef) {
+    let db = cat.database(&descriptor(cat, creation));
+    let head = db.maintenance_status(7, deadline()).unwrap();
+    let configured = db
+        .maintenance_configure(
+            7,
+            &ConfigureMaintenance {
+                expected_head_serial: head.head_serial,
+                expected_policy_epoch: None,
+                policy: crate::maintenance::tests::policy(),
+                enabled: false,
+                initial_snapshot_limits: Some(format::SnapshotLimits::default()),
+                adoption: MaintenanceAdoption::None {},
+            },
+            deadline(),
+        )
+        .unwrap();
+    let pending = db
+        .maintenance_accept(
+            7,
+            &AcceptMaintenance {
+                expected_head_serial: configured.head_serial,
+                policy_epoch: 1,
+                mode: MaintenanceMode::Explicit,
+                action: MaintenanceAction::RetireStorage {
+                    source: RetirementSource::Named {
+                        creation: configured.creation.clone().unwrap(),
+                        deletion: configured.deletion.clone().unwrap(),
+                    },
+                },
+            },
+            deadline(),
+        )
+        .unwrap();
+    let reference = crate::maintenance::tests::reference(&pending);
+    (db, pending, reference)
+}
+
+#[test]
+fn maintenance_named_retirement_rechecks_original_sources_after_name_reuse() {
+    for aborting in [false, true] {
+        let (objects, cat, creation) = pending_delete(
+            if aborting {
+                CreationPhase::Reserved
+            } else {
+                CreationPhase::Ready
+            },
+            true,
+        );
+        if aborting {
+            cat.abort_create(CREATOR, &abort(&creation), deadline())
+                .unwrap();
+        } else {
+            cat.delete(CREATOR, &delete(&creation), deadline()).unwrap();
+        }
+        let (db, pending, reference) = maintenance_retirement(&cat, &creation);
+        let successor = cat
+            .prepare(CREATOR, &input(&creation.name, 2, Some(3)), deadline())
+            .unwrap()
+            .creation;
+        cat.resume_create(CREATOR, &successor, deadline()).unwrap();
+        let successor_key = format::head_key(&successor.scope);
+        let successor_before = objects.get_value(&successor_key).unwrap();
+        let name_before = objects.get_value(&cat.binding_key(&creation.name)).unwrap();
+        let proof_before = objects.get_value(&cat.proof_key(&creation));
+        objects.clear_calls();
+        let sealed = cat
+            .maintenance_retire_storage(CREATOR, &creation.scope, &reference, deadline())
+            .unwrap();
+        assert!(sealed.storage.terminal.is_some());
+        assert_eq!(sealed.revision, pending.revision);
+        assert_eq!(sealed.deletion, pending.deletion);
+        assert_eq!(sealed.creation, pending.creation);
+        assert_eq!(objects.get_value(&successor_key), Some(successor_before));
+        assert_eq!(
+            objects.get_value(&cat.binding_key(&creation.name)),
+            Some(name_before)
+        );
+        assert_eq!(objects.get_value(&cat.proof_key(&creation)), proof_before);
+        assert_eq!(objects.calls().iter().filter(|call| call.put).count(), 1);
+        assert!(objects
+            .calls()
+            .iter()
+            .all(|call| !call.key.contains("/objects/")));
+        assert_eq!(
+            cat.maintenance_retire_storage(CREATOR, &creation.scope, &reference, deadline()),
+            Err(CatalogueError::Conflict)
+        );
+        assert_eq!(db.maintenance_status(7, deadline()).unwrap(), sealed);
+        assert!(matches!(
+            db.maintenance_retire_storage(7, &reference, deadline()),
+            Err(Error::Conflict)
+        ));
+    }
+}
+
+#[test]
+fn maintenance_named_retirement_cannot_recreate_missing_original_records() {
+    for missing in 0..5 {
+        let (objects, cat, creation) = pending_delete(CreationPhase::Reserved, true);
+        cat.abort_create(CREATOR, &abort(&creation), deadline())
+            .unwrap();
+        let (_db, pending, reference) = maintenance_retirement(&cat, &creation);
+        let key = match missing {
+            0 => cat.descriptor_key(creation.creator, creation.operation),
+            1 => cat.control_address(CREATOR.principal, &NamedDeletionKind::Abort, 20),
+            2 => cat.proof_key(&creation),
+            3 => cat.binding_key(&creation.name),
+            _ => format::head_key(&creation.scope),
+        };
+        objects.remove(&key);
+        objects.clear_calls();
+        let result =
+            cat.maintenance_retire_storage(CREATOR, &creation.scope, &reference, deadline());
+        assert_eq!(
+            result,
+            Err(CatalogueError::Corrupt),
+            "missing {missing}: {pending:?}"
+        );
+        assert!(objects.calls().iter().all(|call| !call.put));
+        assert!(objects.get_value(&key).is_none());
+    }
+}
+
+#[test]
+fn maintenance_named_retirement_scope_original_and_current_admin_are_exact() {
+    let (objects, cat, creation) = pending_delete(CreationPhase::Ready, true);
+    let (db, pending, reference) = maintenance_retirement(&cat, &creation);
+    for mismatch in 0..3 {
+        let mut scope = creation.scope.clone();
+        match mismatch {
+            0 => scope.deployment += 1,
+            1 => scope.tenant += 1,
+            _ => scope.database = 0,
+        }
+        objects.clear_calls();
+        assert_eq!(
+            cat.maintenance_retire_storage(CREATOR, &scope, &reference, deadline()),
+            Err(CatalogueError::Invalid)
+        );
+        assert!(objects.calls().is_empty());
+    }
+    assert_eq!(
+        cat.maintenance_retire_storage(
+            Caller {
+                principal: 9,
+                provision: true
+            },
+            &creation.scope,
+            &reference,
+            deadline()
+        ),
+        Err(CatalogueError::Denied)
+    );
+    let mut wrong = reference.clone();
+    wrong.intent_hash = "a".repeat(64);
+    assert_eq!(
+        cat.maintenance_retire_storage(CREATOR, &creation.scope, &wrong, deadline()),
+        Err(CatalogueError::Conflict)
+    );
+    assert!(matches!(
+        db.maintenance_retire_storage(7, &reference, deadline()),
+        Err(Error::Lifecycle)
+    ));
+    let paused = db
+        .maintenance_pause(7, pending.head_serial, 1, deadline())
+        .unwrap();
+    assert_eq!(
+        cat.maintenance_retire_storage(CREATOR, &creation.scope, &reference, deadline()),
+        Err(CatalogueError::Conflict)
+    );
+    let cancelled = db
+        .maintenance_cancel(
+            7,
+            &CancelMaintenance {
+                expected_head_serial: paused.head_serial,
+                target: CancelTarget::Accepted {
+                    intent: reference.clone(),
+                },
+                pause_after: false,
+            },
+            deadline(),
+        )
+        .unwrap();
+    assert!(cancelled.storage.terminal.is_none());
+    assert_eq!(
+        cat.maintenance_retire_storage(CREATOR, &creation.scope, &reference, deadline()),
+        Err(CatalogueError::Conflict)
+    );
+}
+
+#[test]
+fn maintenance_named_retirement_never_retargets_the_final_head_cas() {
+    let (objects, cat, creation) = pending_delete(CreationPhase::Ready, true);
+    let (db, pending, reference) = maintenance_retirement(&cat, &creation);
+    let racer = db.clone();
+    objects.cut(
+        true,
+        &format::head_key(&creation.scope),
+        None,
+        0,
+        Fault::Run(Arc::new(move || {
+            racer
+                .maintenance_pause(7, pending.head_serial, 1, deadline())
+                .unwrap();
+        })),
+    );
+    assert_eq!(
+        cat.maintenance_retire_storage(CREATOR, &creation.scope, &reference, deadline()),
+        Err(CatalogueError::Conflict)
+    );
+    let current = db.maintenance_status(7, deadline()).unwrap();
+    assert_eq!(current.head_serial, pending.head_serial + 1);
+    assert!(current.storage.terminal.is_none());
+    assert_eq!(crate::maintenance::tests::reference(&current), reference);
+    assert_eq!(
+        cat.maintenance_retire_storage(CREATOR, &creation.scope, &reference, deadline()),
+        Err(CatalogueError::Conflict)
+    );
+}
+
+#[test]
+fn maintenance_named_retirement_rejects_a_different_descriptor_origin() {
+    let (objects, cat, creation) = pending_delete(CreationPhase::Ready, true);
+    let (_db, _pending, reference) = maintenance_retirement(&cat, &creation);
+    let mut changed = descriptor(&cat, &creation).raw().clone();
+    changed.retention.max_entries += 1;
+    objects.set(
+        &cat.descriptor_key(creation.creator, creation.operation),
+        records::encode(&changed).unwrap(),
+    );
+    objects.clear_calls();
+    assert_eq!(
+        cat.maintenance_retire_storage(CREATOR, &creation.scope, &reference, deadline()),
+        Err(CatalogueError::Corrupt)
+    );
+    assert!(objects.calls().iter().all(|call| !call.put));
+}
 
 fn pending_delete(phase: CreationPhase, has_proof: bool) -> (Arc<Memory>, Catalogue, Creation) {
     let (objects, cat, creation) = stage(phase.clone());

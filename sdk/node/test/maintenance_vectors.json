@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "encoding": "UTF-8 ordered HTTP projection, u64 decimal strings, u32 JSON numbers",
+  "policy": {
+    "version": 1,
+    "creator": "9007199254740993",
+    "close_full": true,
+    "capture_every_closed_windows": "1",
+    "keep_last_managed_points": 2,
+    "compact_every_closed_windows": "2",
+    "gc": true,
+    "sweep_interval_ms": "1000",
+    "owner_policy_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "activate_after_compaction": true,
+    "max_allocated_generations": "65536",
+    "max_snapshot_attempts": "18446744073709551615",
+    "max_activation_attempts": "18446744073709551615",
+    "step_timeout_ms": "30000",
+    "recovery_timeout_ms": "1800000"
+  },
+  "policy_json": "{\"version\":1,\"creator\":\"9007199254740993\",\"close_full\":true,\"capture_every_closed_windows\":\"1\",\"keep_last_managed_points\":2,\"compact_every_closed_windows\":\"2\",\"gc\":true,\"sweep_interval_ms\":\"1000\",\"owner_policy_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"activate_after_compaction\":true,\"max_allocated_generations\":\"65536\",\"max_snapshot_attempts\":\"18446744073709551615\",\"max_activation_attempts\":\"18446744073709551615\",\"step_timeout_ms\":\"30000\",\"recovery_timeout_ms\":\"1800000\"}",
+  "policy_preimage": "SCAPMAINTENANCEPOLICY1\u0000{\"version\":1,\"creator\":\"9007199254740993\",\"close_full\":true,\"capture_every_closed_windows\":\"1\",\"keep_last_managed_points\":2,\"compact_every_closed_windows\":\"2\",\"gc\":true,\"sweep_interval_ms\":\"1000\",\"owner_policy_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"activate_after_compaction\":true,\"max_allocated_generations\":\"65536\",\"max_snapshot_attempts\":\"18446744073709551615\",\"max_activation_attempts\":\"18446744073709551615\",\"step_timeout_ms\":\"30000\",\"recovery_timeout_ms\":\"1800000\"}",
+  "policy_digest": "d76481000fab33d15858c9e53f003047e905a4c138083ac706a8c4dda56e8c93",
+  "vectors": [
+    {
+      "name": "close_full_full_width",
+      "eligibility": "well_typed_original",
+      "scope": {
+        "deployment": "1",
+        "tenant": "2",
+        "database": "9007199254740993",
+        "incarnation": "4",
+        "generation": "5"
+      },
+      "policy_epoch": "5",
+      "intent_serial": "9007199254740998",
+      "original": {
+        "admission": {
+          "expected_head_serial": "9007199254740997",
+          "policy_epoch": "5",
+          "mode": "automatic",
+          "action": {
+            "kind": "close_full"
+          }
+        },
+        "accepted_revision": "9007199254740993",
+        "payload": {
+          "kind": "close_full",
+          "request_epoch": "3",
+          "window": {
+            "epoch": "3",
+            "root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "count": 128,
+            "result_bytes": "134217728"
+          },
+          "retention": {
+            "max_entries": 128,
+            "max_result_bytes": "134217728"
+          },
+          "nonce": "9007199254740998"
+        }
+      },
+      "original_json": "{\"admission\":{\"expected_head_serial\":\"9007199254740997\",\"policy_epoch\":\"5\",\"mode\":\"automatic\",\"action\":{\"kind\":\"close_full\"}},\"accepted_revision\":\"9007199254740993\",\"payload\":{\"kind\":\"close_full\",\"request_epoch\":\"3\",\"window\":{\"epoch\":\"3\",\"root\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"count\":128,\"result_bytes\":\"134217728\"},\"retention\":{\"max_entries\":128,\"max_result_bytes\":\"134217728\"},\"nonce\":\"9007199254740998\"}}",
+      "intent_preimage": "SCAPMAINTENANCE1\u0000{\"scope\":{\"deployment\":\"1\",\"tenant\":\"2\",\"database\":\"9007199254740993\",\"incarnation\":\"4\",\"generation\":\"5\"},\"policy_epoch\":\"5\",\"intent_serial\":\"9007199254740998\",\"policy_digest\":\"d76481000fab33d15858c9e53f003047e905a4c138083ac706a8c4dda56e8c93\",\"original\":{\"admission\":{\"expected_head_serial\":\"9007199254740997\",\"policy_epoch\":\"5\",\"mode\":\"automatic\",\"action\":{\"kind\":\"close_full\"}},\"accepted_revision\":\"9007199254740993\",\"payload\":{\"kind\":\"close_full\",\"request_epoch\":\"3\",\"window\":{\"epoch\":\"3\",\"root\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"count\":128,\"result_bytes\":\"134217728\"},\"retention\":{\"max_entries\":128,\"max_result_bytes\":\"134217728\"},\"nonce\":\"9007199254740998\"}}}",
+      "intent_digest": "679fced672ddedc90b53486f83b1320c50e974e2b4d8d3b33f104bc7f0feaa3d"
+    },
+    {
+      "name": "capture_utf8_serialization_only",
+      "eligibility": "invalid_pending_label_not_derived",
+      "scope": {
+        "deployment": "1",
+        "tenant": "2",
+        "database": "9007199254740993",
+        "incarnation": "4",
+        "generation": "5"
+      },
+      "policy_epoch": "5",
+      "intent_serial": "9007199254740998",
+      "original": {
+        "admission": {
+          "expected_head_serial": "9007199254740997",
+          "policy_epoch": "5",
+          "mode": "explicit",
+          "action": {
+            "kind": "capture"
+          }
+        },
+        "accepted_revision": "9007199254740993",
+        "payload": {
+          "kind": "capture",
+          "input": {
+            "creator": "9007199254740993",
+            "operation": "9007199254740998",
+            "expected_revision": "9007199254740993",
+            "expected_head_serial": "9007199254740998",
+            "label": "维护-雪- "
+          },
+          "point": {
+            "data_root": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "page_count": 2,
+            "sequence": "9007199254740990",
+            "source_revision": "9007199254740993"
+          },
+          "limits": {
+            "max_points": 64,
+            "max_logical_bytes": "34359738368"
+          },
+          "trigger_epoch": null
+        }
+      },
+      "original_json": "{\"admission\":{\"expected_head_serial\":\"9007199254740997\",\"policy_epoch\":\"5\",\"mode\":\"explicit\",\"action\":{\"kind\":\"capture\"}},\"accepted_revision\":\"9007199254740993\",\"payload\":{\"kind\":\"capture\",\"input\":{\"creator\":\"9007199254740993\",\"operation\":\"9007199254740998\",\"expected_revision\":\"9007199254740993\",\"expected_head_serial\":\"9007199254740998\",\"label\":\"维护-雪- \"},\"point\":{\"data_root\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"page_count\":2,\"sequence\":\"9007199254740990\",\"source_revision\":\"9007199254740993\"},\"limits\":{\"max_points\":64,\"max_logical_bytes\":\"34359738368\"},\"trigger_epoch\":null}}",
+      "intent_preimage": "SCAPMAINTENANCE1\u0000{\"scope\":{\"deployment\":\"1\",\"tenant\":\"2\",\"database\":\"9007199254740993\",\"incarnation\":\"4\",\"generation\":\"5\"},\"policy_epoch\":\"5\",\"intent_serial\":\"9007199254740998\",\"policy_digest\":\"d76481000fab33d15858c9e53f003047e905a4c138083ac706a8c4dda56e8c93\",\"original\":{\"admission\":{\"expected_head_serial\":\"9007199254740997\",\"policy_epoch\":\"5\",\"mode\":\"explicit\",\"action\":{\"kind\":\"capture\"}},\"accepted_revision\":\"9007199254740993\",\"payload\":{\"kind\":\"capture\",\"input\":{\"creator\":\"9007199254740993\",\"operation\":\"9007199254740998\",\"expected_revision\":\"9007199254740993\",\"expected_head_serial\":\"9007199254740998\",\"label\":\"维护-雪- \"},\"point\":{\"data_root\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"page_count\":2,\"sequence\":\"9007199254740990\",\"source_revision\":\"9007199254740993\"},\"limits\":{\"max_points\":64,\"max_logical_bytes\":\"34359738368\"},\"trigger_epoch\":null}}}",
+      "intent_digest": "ddb8c1e8dd9b1bdec901915af54cc95f8ff27d71d3594f3ec49000ae7b15bcf4"
+    }
+  ]
+}

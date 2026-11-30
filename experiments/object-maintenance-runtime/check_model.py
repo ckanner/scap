@@ -206,6 +206,63 @@ def cancelled_batch_and_empty_rounds():
             'permanent_empty_marker': False}
 
 
+def full_window_capture_progress():
+    captured_through = 0
+    early = model.CaptureBoundary(epoch=1, full=False)
+    captured_through = early.complete(captured_through)
+    model.require(early.trigger_epoch is None and captured_through == 0,
+                  'early-capture-consumed-full-boundary')
+    full = model.CaptureBoundary(epoch=1, full=True)
+    model.require(model.capture_due(full.epoch, full.full, captured_through),
+                  'early-capture-consumed-full-boundary')
+    captured_through = full.complete(captured_through)
+    captured_through = deepcopy(captured_through)  # Only durable HEAD survives.
+    model.require(not model.capture_due(1, True, captured_through),
+                  'same-full-window-recaptured-forever')
+    model.require(model.capture_due(2, True, captured_through),
+                  'next-full-window-capture-skipped')
+    return {'early_trigger': early.trigger_epoch, 'full_trigger': full.trigger_epoch,
+            'early_capture_keeps_full_window_due': True,
+            'restart_keeps_completed_boundary': True}
+
+
+def owner_active_publication_progress():
+    head = model.OwnerAuthority()
+    model.require(model.owner_active(head, 'historical-active-owner') is None,
+                  'historical-active-cleared-flag')
+    foreign_pending = replace(head, maintenance_pending='foreign-maintenance-intent')
+    model.require(model.owner_active(foreign_pending, head.owner_reference) is None,
+                  'foreign-pending-owner-cleared-flag')
+    candidate = model.owner_active(head, head.owner_reference)
+    competing = replace(head, serial=head.serial + 1)
+    unchanged, accepted = model.deliver(competing, candidate)
+    model.require(not accepted and unchanged.need_activation, 'failed-cas-cleared-flag')
+    complete, accepted = model.deliver(head, candidate)
+    model.require(accepted and complete.active and not complete.need_activation,
+                  'active-publication-kept-stale-flag')
+    return {'historical_marker_clears_flag': False, 'failed_cas_clears_flag': False,
+            'actual_same_cas_clears_flag': True, 'maintenance_attempts_charged': 0}
+
+
+def explicit_retirement_identity():
+    head = model.RetirementAuthority()
+    original = model.RetirementDecision()
+    model.require(model.retirement_admit(head, replace(original, mode='automatic')) is None,
+                  'gc-policy-expanded-to-final-seal')
+    model.require(model.retirement_admit(head, replace(original, source='reused-name-identity')) is None,
+                  'retirement-source-retargeted')
+    invoked = model.retirement_admit(head, original)
+    changed = replace(head, serial=head.serial + 1)
+    model.require(model.retirement_admit(changed, original) is None,
+                  'retirement-admission-retargeted')
+    _, accepted = model.deliver(changed, invoked)
+    model.require(not accepted, 'retirement-admission-retargeted')
+    accepted_head, accepted = model.deliver(head, invoked)
+    model.require(accepted and accepted_head.pending == original, 'explicit-retirement-not-durable')
+    return {'gc_alone_authorizes_final_seal': False, 'original_identity_retained': True,
+            'late_first_dispatch_fenced': True, 'old_cas_fenced': True}
+
+
 def broken_external_policy():
     head = model.Authority()
     original = head.command()
@@ -293,6 +350,29 @@ def broken_foreign_cancel():
     model.require(not cancel_without_matching or head.pending.matches(loser), 'cancelled-foreign-intent')
 
 
+def broken_early_capture_credit():
+    early = model.CaptureBoundary(epoch=1, full=False)
+    wrong_captured_through = early.epoch
+    model.require(model.capture_due(1, True, wrong_captured_through),
+                  'early-capture-consumed-full-boundary')
+
+
+def broken_historical_activation_credit():
+    replace(model.OwnerAuthority(), need_activation=False).check()
+
+
+def broken_final_seal_policy():
+    head = model.RetirementAuthority()
+    automatic = model.RetirementDecision(mode='automatic')
+    replace(head, serial=2, pending=automatic).check()
+
+
+def broken_retirement_source():
+    head = model.RetirementAuthority()
+    foreign = model.RetirementDecision(source='reused-name-identity')
+    replace(head, serial=2, pending=foreign).check()
+
+
 BROKEN = (
     ('external_policy_only', 'external-policy-not-head-fenced', broken_external_policy,
      ['queue original S=1/policy=1 request', 'change only journal to policy=2', 'old first dispatch accepts at HEAD']),
@@ -317,6 +397,17 @@ BROKEN = (
     ('cancel_foreign_original', 'cancelled-foreign-intent', broken_foreign_cancel,
      ['one exact original intent is accepted', 'another original is presented to cancel',
       'cancel checks pending existence but ignores the complete original reference']),
+    ('half_window_capture_credit', 'early-capture-consumed-full-boundary', broken_early_capture_credit,
+     ['explicit capture while current window is half full', 'incorrectly advance captured epoch',
+      'the same window fills and its required pre-close capture is skipped']),
+    ('historical_activation_credit', 'activation-flag-cleared-without-publication', broken_historical_activation_credit,
+     ['need_activation is durable true', 'observe a historical Active marker',
+      'clear the flag without the original current owner publication']),
+    ('gc_grants_final_seal', 'gc-policy-expanded-to-final-seal', broken_final_seal_policy,
+     ['policy authorizes GC for retired generations', 'automatic controller accepts final-A seal']),
+    ('retarget_retirement_identity', 'retirement-source-retargeted', broken_retirement_source,
+     ['persist original deletion identity', 'a reused name has a different creation',
+      'accept that unrelated identity as the original retirement source']),
 )
 
 
@@ -349,11 +440,14 @@ def verify():
         'missing_page_and_late_put': missing_page_and_late_put(),
         'protected_and_aborted_targets': protected_and_aborted_targets(),
         'cancelled_batch_and_empty_rounds': cancelled_batch_and_empty_rounds(),
+        'full_window_capture_progress': full_window_capture_progress(),
+        'owner_active_publication_progress': owner_active_publication_progress(),
+        'explicit_retirement_identity': explicit_retirement_identity(),
     }
     return {'status': 'MODEL_PASSED', 'profile': spec.NAME, 'sources': source_manifest(),
             'assumptions': list(spec.ASSUMPTIONS), 'bounds': spec.MODEL,
             'interleavings': explore(), 'positive_scenarios': positive, 'negative_controls': controls(),
-            'production_implementation': 'NOT_IMPLEMENTED', 'actual_runtime': 'NOT_RUN',
+            'production_implementation': 'NOT_EVALUATED_BY_MODEL', 'actual_runtime': 'NOT_RUN',
             'aws_standard': 'NOT_RUN', 'production_slo': 'NOT_RUN'}
 
 

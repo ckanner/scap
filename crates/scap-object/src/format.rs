@@ -1,6 +1,7 @@
 //! Strict live v6 / terminal v7 HEADs and unchanged v2 immutable frames.
 //! Large chunk and original-result bytes are raw, never JSON byte arrays.
 
+pub use crate::maintenance_format::Maintenance;
 pub use crate::restore_format::{RestoreCopyPhase, RestoreOrigin};
 pub use crate::snapshot_format::{
     SnapshotEntry, SnapshotIdentity, SnapshotLimits, SnapshotPoint, SnapshotRef,
@@ -204,7 +205,7 @@ pub struct NamedDeletion {
 }
 
 impl NamedDeletion {
-    fn validate(&self) -> Result<(), FormatError> {
+    pub(crate) fn validate(&self) -> Result<(), FormatError> {
         nonzero(&[
             self.principal,
             self.operation,
@@ -278,6 +279,12 @@ pub struct Head {
         deserialize_with = "crate::restore_format::present_origin"
     )]
     pub restore_origin: Option<Option<crate::restore_format::RestoreOrigin>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::maintenance_format::present_maintenance"
+    )]
+    pub maintenance: Option<Maintenance>,
     pub active: bool,
     pub auth_epoch: u64,
     pub policy: Vec<Permission>,
@@ -295,8 +302,8 @@ pub struct Head {
 
 impl Head {
     pub(crate) fn validate(&self) -> Result<(), FormatError> {
-        check(matches!(self.format, 6..=9))?;
-        if self.format != 9 {
+        check(matches!(self.format, 6..=10))?;
+        if self.format < 9 {
             check((self.format == 8) == self.owner_plan.is_some())?;
         }
         self.scope.validate()?;
@@ -341,6 +348,7 @@ impl Head {
             plan.validate_head(self)?;
         }
         crate::snapshot_format::validate_head(self)?;
+        crate::maintenance_validation::validate_head(self)?;
         Ok(())
     }
 

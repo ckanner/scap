@@ -1,16 +1,17 @@
 # 持续维护：设计模型与真实合同草案
 
-状态：**设计阶段；HEAD10 生产协议尚未实现，真实运行 NOT_RUN。**
+状态：**HEAD10 生产实现草稿正在单位验证；真实运行 NOT_RUN。**
 完整协议见[持续维护设计](../../docs/architecture/continuous-maintenance.md)。当前产品
-仍为 initial HEAD6、支持 HEAD6–9；本目录不改变格式或默认开启后台工作。
+已验收基线仍为 initial HEAD6、支持 HEAD6–9；PR 中新增 HEAD10 是待验收能力。
+本目录的有限模型不证明生产实现，不能默认开启后台工作。
 
 ## 本次包含什么
 
 - `spec.py`：有限模型界限、拟议资源上限、真实多轮合同的草案边界及完整成本分母。
 - `model.py`：独立的 authority/GC 符号状态机；没有 SQLite、S3、HTTP 或生产 controller。
-- `check_model.py`：两个原 accept 的 15120 个有限交错、6 个恢复/闭包场景、11 个具体错误
+- `check_model.py`：两个原 accept 的 15120 个有限交错、9 个恢复/闭包场景、15 个具体错误
   策略反例。报告附本目录及设计文档的源码 SHA-256。
-- `test_model.py`：模型检查器与声明分母的 12 个单位测试。
+- `test_model.py`：模型检查器与声明分母的 15 个单位测试。
 - [PLAN.md](PLAN.md)：生产实现后的独立真实合同验收要求。
 
 模型将单调 serial 当作不复用的抽象 exact-CAS 条件，不能据此省略生产 HEAD body/ETag
@@ -28,7 +29,7 @@ python3 scripts/check_repo.py
 ```
 
 检查器只读源码并向 stdout 输出报告，不访问服务、不发网络请求、不创建 cloud 资源。
-输出的 `production_implementation: NOT_IMPLEMENTED`、`actual_runtime: NOT_RUN`、
+输出的 `production_implementation: NOT_EVALUATED_BY_MODEL`、`actual_runtime: NOT_RUN`、
 `aws_standard: NOT_RUN` 和 `production_slo: NOT_RUN` 保持分开。
 
 ## 模型能回答的问题

@@ -1,7 +1,7 @@
 """Design-only bounds. No production controller or real-runtime result lives here."""
 
 NAME = 'continuous-maintenance-head10-design-v1'
-STATUS = 'DESIGN_NOT_IMPLEMENTED'
+STATUS = 'MODEL_ONLY'
 
 MODEL = {
     'controllers': 2,

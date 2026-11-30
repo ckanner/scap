@@ -7,6 +7,7 @@ import { createControllerPolicy, CONTROLLER_LIMITS } from './controller_policy.j
 import { ClientError } from './errors.js';
 import { decimal, parseJson, record, requireValue } from './wire.js';
 import { controllerLineage } from './controller_lineage.js';
+import { maintenanceConfiguration } from './maintenance_controller_policy.js';
 
 const CONFIG_BYTES = 64 * 1024;
 const REPORT_BYTES = 128 * 1024;
@@ -42,17 +43,22 @@ export function readControllerConfiguration(path, environment = process.env) {
     requireValue(Array.isArray(value.scopes) && value.scopes.length > 0 &&
       value.scopes.length <= CONTROLLER_LIMITS.scopes, 'Expected one to 128 configured Scopes');
     const entries = Object.freeze(value.scopes.map((entry) => {
-      record(entry, ['policy', 'tokenEnv'], value.version === 2 ? ['previousPolicies'] : []);
+      record(entry, ['policy', 'tokenEnv'], value.version === 2 ? ['previousPolicies', 'maintenance'] : ['maintenance']);
       requireValue(typeof entry.tokenEnv === 'string' && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(entry.tokenEnv) &&
         Object.hasOwn(environment, entry.tokenEnv), 'Expected an explicit credential environment variable');
       const token = environment[entry.tokenEnv];
       requireValue(typeof token === 'string' && /^[\x21-\x7e]{32,1024}$/.test(token), 'Expected a bounded credential');
       const policy = createControllerPolicy(entry.policy);
-      if (value.version === 1) return Object.freeze({ policy, token });
+      let maintenance = {};
+      if (entry.maintenance !== undefined) {
+        const fixed = maintenanceConfiguration(entry.maintenance);
+        maintenance = { maintenance: Object.freeze({ policy: fixed.policy, previousPolicies: fixed.previousPolicies }) };
+      }
+      if (value.version === 1) return Object.freeze({ policy, token, ...maintenance });
       requireValue(Array.isArray(entry.previousPolicies), 'Version two requires explicit complete policy history');
       const previousPolicies = Object.freeze(entry.previousPolicies.map(createControllerPolicy));
       controllerLineage(policy, previousPolicies);
-      return Object.freeze({ policy, token, previousPolicies });
+      return Object.freeze({ policy, token, previousPolicies, ...maintenance });
     }));
     configuration = Object.freeze({ revision, entries });
   } catch { throw new ClientError('CONFIG', 'Invalid bounded controller configuration'); }

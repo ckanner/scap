@@ -4,6 +4,7 @@
 
 use crate::format::*;
 use crate::head_publication::{PreparedHead, PublicationDomain};
+use crate::maintenance::{AdvanceStep, MaintenancePermit};
 use crate::object_context::ObjectContext;
 use crate::{closure, Database, Error, Snapshot};
 use scap_object_store::{
@@ -77,10 +78,21 @@ fn copy_closure(
 
 impl Database {
     fn maintenance_base(&self, principal: u64, deadline: Instant) -> Result<Snapshot, Error> {
+        self.maintenance_base_inner(principal, None, &AdvanceStep::CompactCopy {}, deadline)
+    }
+
+    fn maintenance_base_inner(
+        &self,
+        principal: u64,
+        permit: Option<&MaintenancePermit>,
+        step: &AdvanceStep,
+        deadline: Instant,
+    ) -> Result<Snapshot, Error> {
         let base = self.read_head(deadline)?;
         Self::authorize(&base.head, principal, false, false, true)?;
         Self::ready(&base.head)?;
         Self::no_pending_owner(&base.head)?;
+        crate::maintenance::mutation_access(&base.head, permit, step)?;
         Ok(base)
     }
 
@@ -136,6 +148,17 @@ impl Database {
         expected_head_serial: u64,
         deadline: Instant,
     ) -> Result<Head, Error> {
+        self.retire_deleted_inner(base, expected_head_serial, None, deadline)
+    }
+
+    pub(crate) fn retire_deleted_inner(
+        &self,
+        base: Snapshot,
+        expected_head_serial: u64,
+        permit: Option<&MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<Head, Error> {
+        crate::maintenance::mutation_access(&base.head, permit, &AdvanceStep::RetireStorage {})?;
         Self::no_pending_owner(&base.head)?;
         if base.head.head_serial != expected_head_serial
             || base.head.storage.terminal.is_some()
@@ -150,14 +173,14 @@ impl Database {
             return Err(Error::Conflict);
         }
         let mut next = technical_next(&base.head)?;
-        if next.format != 9 {
+        if next.format < 9 {
             next.format = if next.owner_plan.is_some() { 8 } else { 7 };
         }
         next.active = false;
         next.storage.terminal = Some(TerminalSeal {
             serial: next.head_serial,
         });
-        self.publish_technical(&base, &next, deadline)?;
+        self.publish_technical_inner(&base, &mut next, permit, deadline)?;
         Ok(next)
     }
 
@@ -167,7 +190,20 @@ impl Database {
         next: &Head,
         deadline: Instant,
     ) -> Result<(), Error> {
+        self.publish_technical_inner(base, &mut next.clone(), None, deadline)
+    }
+
+    fn publish_technical_inner(
+        &self,
+        base: &Snapshot,
+        next: &mut Head,
+        permit: Option<&MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<(), Error> {
         Self::no_pending_owner(&base.head)?;
+        if let Some(permit) = permit {
+            crate::maintenance::technical_effect(&base.head, next, permit)?;
+        }
         if next.owner_plan != base.head.owner_plan
             || next.owner_epoch != base.head.owner_epoch
             || next.owner_instance != base.head.owner_instance
@@ -175,7 +211,7 @@ impl Database {
             || next.snapshots != base.head.snapshots
             || next.snapshot_limits != base.head.snapshot_limits
             || next.restore_origin != base.head.restore_origin
-            || (base.head.format == 9 && next.format != 9)
+            || (base.head.format >= 9 && next.format != base.head.format)
         {
             return Err(Error::Format(FormatError::Invalid));
         }
@@ -183,6 +219,9 @@ impl Database {
             let mut expected = base.head.clone();
             expected.head_serial = next.head_serial;
             expected.storage.sweep = next.storage.sweep.clone();
+            if permit.is_some() {
+                expected.maintenance = next.maintenance.clone();
+            }
             if expected != *next {
                 return Err(Error::Format(FormatError::Invalid));
             }
@@ -192,6 +231,9 @@ impl Database {
             base: base.clone(),
             next: next.clone(),
         };
+        if let Some(permit) = permit {
+            return crate::maintenance::technical_publication(self, candidate, permit, deadline);
+        }
         let publication = PreparedHead::technical(self, candidate, deadline)?;
         self.publish_healthy(publication)
     }
@@ -233,8 +275,19 @@ impl Database {
         plan_serial: u64,
         deadline: Instant,
     ) -> Result<Head, Error> {
+        self.compact_copy_inner(principal, plan_serial, None, deadline)
+    }
+
+    pub(crate) fn compact_copy_inner(
+        &self,
+        principal: u64,
+        plan_serial: u64,
+        permit: Option<&MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<Head, Error> {
         let deadline = self.options.deadline(deadline, true);
-        let base = self.maintenance_base(principal, deadline)?;
+        let base =
+            self.maintenance_base_inner(principal, permit, &AdvanceStep::CompactCopy {}, deadline)?;
         let original = plan(&base.head, plan_serial)?.clone();
         if original.phase == CopyPhase::Sealed {
             return Ok(base.head);
@@ -248,7 +301,8 @@ impl Database {
         target.healthy()?;
         // Current ACL is checked again. Policy changes do not replace the
         // frozen closure or restore an obsolete policy from the copy basis.
-        let current = self.maintenance_base(principal, deadline)?;
+        let current =
+            self.maintenance_base_inner(principal, permit, &AdvanceStep::CompactCopy {}, deadline)?;
         let current_plan = plan(&current.head, plan_serial)?;
         if current_plan.source != original.source
             || current_plan.target != original.target
@@ -265,7 +319,7 @@ impl Database {
             .as_mut()
             .expect("validated current plan")
             .phase = CopyPhase::Sealed;
-        self.publish_technical(&current, &next, deadline)?;
+        self.publish_technical_inner(&current, &mut next, permit, deadline)?;
         Ok(next)
     }
 
@@ -275,7 +329,22 @@ impl Database {
         plan_serial: u64,
         deadline: Instant,
     ) -> Result<Head, Error> {
-        let base = self.maintenance_base(principal, deadline)?;
+        self.compact_promote_inner(principal, plan_serial, None, deadline)
+    }
+
+    pub(crate) fn compact_promote_inner(
+        &self,
+        principal: u64,
+        plan_serial: u64,
+        permit: Option<&MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<Head, Error> {
+        let base = self.maintenance_base_inner(
+            principal,
+            permit,
+            &AdvanceStep::CompactPromote {},
+            deadline,
+        )?;
         let current = plan(&base.head, plan_serial)?;
         if current.phase != CopyPhase::Sealed {
             return Err(Error::Conflict);
@@ -285,7 +354,7 @@ impl Database {
         next.storage.active_generation = current.target;
         next.storage.plan = None;
         next.active = false;
-        self.publish_technical(&base, &next, deadline)?;
+        self.publish_technical_inner(&base, &mut next, permit, deadline)?;
         Ok(next)
     }
 
@@ -317,7 +386,32 @@ impl Database {
         garbage: &dyn Garbage,
         deadline: Instant,
     ) -> Result<SweepReport, Error> {
+        self.gc_prepare_inner(
+            principal,
+            expected_head_serial,
+            generation,
+            after,
+            listings,
+            garbage,
+            None,
+            deadline,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn gc_prepare_inner(
+        &self,
+        principal: u64,
+        expected_head_serial: u64,
+        generation: u64,
+        after: Option<&str>,
+        listings: &dyn Listings,
+        garbage: &dyn Garbage,
+        permit: Option<&MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<SweepReport, Error> {
         let base = self.gc_base(principal, deadline)?;
+        crate::maintenance::mutation_access(&base.head, permit, &AdvanceStep::GcDiscover {})?;
         if base.head.head_serial != expected_head_serial
             || base.head.storage.plan.is_some()
             || base.head.storage.sweep.is_some()
@@ -386,8 +480,24 @@ impl Database {
             }
         };
         if entries.is_empty() {
+            let head = if let Some(permit) = permit {
+                let candidate = TechnicalHead {
+                    base: base.clone(),
+                    next: technical_next(&base.head)?,
+                };
+                crate::maintenance::empty_gc_page(
+                    self,
+                    candidate,
+                    permit,
+                    next_after.as_deref(),
+                    exhausted,
+                    deadline,
+                )?
+            } else {
+                base.head
+            };
             return Ok(SweepReport {
-                head: base.head,
+                head,
                 generation,
                 scanned,
                 next_after,
@@ -402,7 +512,7 @@ impl Database {
             exhausted,
             entries,
         });
-        self.publish_technical(&base, &next, deadline)?;
+        self.publish_technical_inner(&base, &mut next, permit, deadline)?;
         Ok(SweepReport {
             head: next,
             generation,
@@ -421,7 +531,19 @@ impl Database {
         garbage: &dyn Garbage,
         deadline: Instant,
     ) -> Result<SweepReport, Error> {
+        self.gc_resume_inner(principal, batch_serial, garbage, None, deadline)
+    }
+
+    pub(crate) fn gc_resume_inner(
+        &self,
+        principal: u64,
+        batch_serial: u64,
+        garbage: &dyn Garbage,
+        permit: Option<&MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<SweepReport, Error> {
         let mut base = self.gc_base(principal, deadline)?;
+        crate::maintenance::mutation_access(&base.head, permit, &AdvanceStep::GcDispose {})?;
         let checkpoint = base
             .head
             .storage
@@ -455,8 +577,9 @@ impl Database {
         if disposed != checkpoint {
             let mut next = technical_next(&base.head)?;
             next.storage.sweep = Some(disposed.clone());
-            self.publish_technical(&base, &next, deadline)?;
+            self.publish_technical_inner(&base, &mut next, permit, deadline)?;
             base = self.gc_base(principal, deadline)?;
+            crate::maintenance::mutation_access(&base.head, permit, &AdvanceStep::GcDispose {})?;
             if base.head.storage.sweep.as_ref() != Some(&disposed) {
                 return Err(Error::Conflict);
             }
@@ -465,7 +588,7 @@ impl Database {
         // returned an error. Exact observation has confirmed this settled batch.
         let mut next = technical_next(&base.head)?;
         next.storage.sweep = None;
-        self.publish_technical(&base, &next, deadline)?;
+        self.publish_technical_inner(&base, &mut next, permit, deadline)?;
         let current = self.gc_base(principal, deadline)?;
         if current.head.head_serial < next.head_serial || current.head.storage.sweep.is_some() {
             return Err(Error::Conflict);
@@ -493,4 +616,4 @@ fn list_error(error: scap_object_store::ListError) -> Error {
 
 #[cfg(test)]
 #[path = "reclamation_tests.rs"]
-mod tests;
+pub(crate) mod tests;

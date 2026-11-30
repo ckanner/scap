@@ -185,6 +185,32 @@ pub enum Action {
     },
     StorageStatus {},
     MaintenanceStatus {},
+    MaintenanceConfigure {
+        expected_head_serial: Decimal,
+        #[serde(deserialize_with = "crate::maintenance_input::required_option")]
+        expected_policy_epoch: Option<Decimal>,
+        policy: crate::maintenance_input::Policy,
+        enabled: bool,
+        #[serde(deserialize_with = "crate::maintenance_input::required_option")]
+        initial_snapshot_limits: Option<crate::snapshot_wire::Limits>,
+        adoption: crate::maintenance_input::Adoption,
+    },
+    MaintenanceAccept {
+        input: crate::maintenance_input::Accept,
+    },
+    MaintenanceAdvance {
+        intent: crate::maintenance_input::Reference,
+        step: crate::maintenance_input::Step,
+    },
+    MaintenancePause {
+        expected_head_serial: Decimal,
+        policy_epoch: Decimal,
+    },
+    MaintenanceCancel {
+        expected_head_serial: Decimal,
+        target: crate::maintenance_input::CancelTarget,
+        pause_after: bool,
+    },
     RetireStorage {
         expected_head_serial: Decimal,
     },
@@ -315,6 +341,7 @@ impl Action {
                 expected_worker_instance,
                 ..
             } => Some(expected_worker_instance.0),
+            Self::MaintenanceAdvance { step, .. } => step.expected_worker(),
             _ => None,
         }
     }
@@ -326,6 +353,48 @@ impl Action {
             return Err(Failure::new("INVALID"));
         }
         match self {
+            Self::MaintenanceConfigure {
+                expected_head_serial,
+                expected_policy_epoch,
+                policy,
+                enabled,
+                initial_snapshot_limits,
+                adoption,
+            } => {
+                crate::maintenance_input::configuration(
+                    *expected_head_serial,
+                    *expected_policy_epoch,
+                    policy,
+                    *enabled,
+                    initial_snapshot_limits,
+                    adoption,
+                )?;
+            }
+            Self::MaintenanceAccept { input } => {
+                input.native()?;
+            }
+            Self::MaintenanceAdvance { intent, .. } => {
+                intent.native()?;
+            }
+            Self::MaintenanceCancel {
+                expected_head_serial,
+                target,
+                pause_after,
+            } => {
+                crate::maintenance_input::cancellation(
+                    *expected_head_serial,
+                    target,
+                    *pause_after,
+                )?;
+            }
+            Self::MaintenancePause {
+                expected_head_serial,
+                policy_epoch,
+            } => {
+                if expected_head_serial.0 == 0 || policy_epoch.0 == 0 {
+                    return Err(Failure::new("INVALID"));
+                }
+            }
             Self::OwnerPrepare { input } => {
                 input.native()?;
             }
@@ -466,6 +535,7 @@ impl Action {
 
     pub fn admission(&self) -> &'static str {
         match self {
+            Self::MaintenanceAdvance { step, .. } if step.recovery() => "recovery",
             Self::Open {}
             | Self::Activate { .. }
             | Self::OwnerResume { .. }

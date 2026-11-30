@@ -253,6 +253,7 @@ fn head() -> Head {
         snapshots: None,
         snapshot_limits: None,
         restore_origin: None,
+        maintenance: None,
         active: false,
         auth_epoch: 1,
         policy: vec![Permission {

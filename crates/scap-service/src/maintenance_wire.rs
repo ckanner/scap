@@ -11,6 +11,14 @@ fn window(value: &Window, retention: &Retention) -> Value {
 }
 
 pub fn status(head: &Head) -> Value {
+    let maintenance = head.maintenance.as_ref().map(|value| {
+        serde_json::from_slice::<Value>(&scap_object::maintenance::canonical_maintenance(value))
+            .expect("validated bounded maintenance projection")
+    });
+    let managed_count = head
+        .maintenance
+        .as_ref()
+        .map_or(0, |value| value.managed_snapshots.len());
     let windows: Vec<_> = head
         .windows
         .iter()
@@ -35,8 +43,8 @@ pub fn status(head: &Head) -> Value {
     json!({"version": 1, "status": wire::status(head), "head_format": head.format,
         "current_window": windows.first().expect("validated HEAD has a current window"),
         "windows": windows,
-        "snapshots": {"count": snapshots.len(), "managed_count": 0,
+        "snapshots": {"count": snapshots.len(), "managed_count": managed_count,
             "gross_logical_bytes": Decimal(gross),
             "limits": limits},
-        "maintenance": null})
+        "maintenance": maintenance})
 }

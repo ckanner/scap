@@ -8,10 +8,12 @@ import { ClientError, RemoteError, UnknownError } from './errors.js';
 import { record, requireValue, sameOwnerReference, ownerPending } from './wire.js';
 import { checkControllerPolicy, belongsToController } from './controller_policy.js';
 import { controllerLineage, controllerRoutes, retiredWorker } from './controller_lineage.js';
+import { MaintenanceDriver } from './maintenance_controller.js';
 
 const U64 = (1n << 64n) - 1n;
 const MUTATIONS = new Set(['owner_prepare', 'owner_claim', 'owner_resume', 'owner_abort']);
 const READS = new Set(['status', 'owner_inspect']);
+const MAINTENANCE_MUTATIONS = new Set(['maintenance_accept', 'maintenance_advance', 'maintenance_cancel']);
 const SUSPECT = (error) => error instanceof ClientError && !(error instanceof RemoteError) &&
   ['TRANSPORT', 'DEADLINE'].includes(error.code);
 const safeCode = (error) => error instanceof ClientError && /^[A-Z_]{1,40}$/.test(error.code) ? error.code : 'CLIENT';
@@ -21,11 +23,13 @@ export class OwnerController {
   #done = Promise.resolve(); #release;
   #base = null; #prepared = null; #windows = new Map(); #candidate = 0; #metadata = null;
   #recovery = false; #unknown = false; #lastUncertain = null; #next = 0; #backoff = 0; #last = null;
+  #maintenance = null;
 
   constructor(options) {
-    record(options, ['policy', 'token', 'fetch'], ['previousPolicies']);
+    record(options, ['policy', 'token', 'fetch'], ['previousPolicies', 'maintenance']);
     this.#policy = checkControllerPolicy(options.policy);
     this.#lineage = controllerLineage(this.#policy, options.previousPolicies);
+    if (options.maintenance !== undefined) this.#maintenance = new MaintenanceDriver(options.maintenance, this.#lineage);
     requireValue(typeof options.fetch === 'function', 'Expected the owned controller HTTP transport');
     this.#fetch = options.fetch;
     const p = this.#policy;
@@ -39,6 +43,7 @@ export class OwnerController {
 
   get policy() { return this.#policy; }
   get needsRecovery() { return this.#recovery; }
+  get recoveryClass() { return this.#recovery ? this.#maintenance?.recoveryClass ?? 'owner' : null; }
   get nextTickAt() { return this.#next; }
   get lastReport() { return this.#last; }
 
@@ -48,14 +53,17 @@ export class OwnerController {
       'Only a fully joined predecessor can transfer uncertainty');
     this.#unknown = previous.#unknown;
     this.#lastUncertain = previous.#lastUncertain;
+    if (this.#maintenance !== null && previous.#maintenance !== null) this.#maintenance.inherit(previous.#maintenance);
   }
 
   async close() { this.#closed = true; this.#budget?.close(); await this.#done; }
 
   async tick(options = {}) {
-    const recovery = this.#recovery, maximum = recovery ? this.#policy.limits.recoveryTimeoutMs : this.#policy.limits.timeoutMs;
+    const recovery = this.#recovery, ownerMaximum = recovery ? this.#policy.limits.recoveryTimeoutMs : this.#policy.limits.timeoutMs;
+    const maximum = this.#maintenance === null ? ownerMaximum : Math.min(ownerMaximum, this.#maintenance.maximum(recovery));
     const budget = new OperationBudget(maximum, options);
-    const context = { budget, recovery, calls: 0, mutations: 0, head: null, phase: null, endpoint: null, original: null };
+    const context = { budget, recovery, recoveryClass: this.recoveryClass, calls: 0, mutations: 0,
+      head: null, phase: null, endpoint: null, original: null, maintenance: null, workDomain: 'owner' };
     try {
       requireValue(options.timeoutMs === undefined || options.timeoutMs <= maximum, 'Tick cannot extend its policy deadline');
       if (this.#busy) throw new ClientError('BACKPRESSURE', 'A Scope already has an owned tick');
@@ -104,6 +112,7 @@ export class OwnerController {
       state, reason, currentAuthority: context.head, acceptedPhase: context.phase,
       httpCalls: context.calls, mutations: context.mutations, recoveryBudget: context.recovery,
       pastUnknown: this.#unknown, lastUncertainCall: this.#lastUncertain,
+      maintenance: context.maintenance, workDomain: context.workDomain,
       nativeSession: 'NOT_CERTIFIED', nextTickAt: this.#next });
     this.#last = value;
     return value;
@@ -112,9 +121,11 @@ export class OwnerController {
   #network(context) {
     return context.budget.fetch((url, init) => {
       const operation = JSON.parse(init.body).operation;
-      requireValue(READS.has(operation) || MUTATIONS.has(operation), 'Controller cannot dispatch SQL or another API');
+      const managed = this.#maintenance !== null && MAINTENANCE_MUTATIONS.has(operation);
+      requireValue(READS.has(operation) || MUTATIONS.has(operation) || managed ||
+        (this.#maintenance !== null && operation === 'maintenance_status'), 'Controller cannot dispatch SQL or another API');
       if (context.calls >= this.#policy.limits.httpCalls) throw new ClientError('LIMIT', 'Tick HTTP admission is exhausted');
-      if (MUTATIONS.has(operation)) {
+      if (MUTATIONS.has(operation) || managed) {
         if (context.mutations >= 1) throw new ClientError('LIMIT', 'Only one owner mutation is admitted per tick');
         context.mutations++;
         context.original = Object.freeze({ operation, request: init.body });
@@ -144,10 +155,12 @@ export class OwnerController {
     for (const endpoint of endpoints) {
       if (endpoint === excluded) continue;
       try {
-        const head = await this.#direct(context, endpoint).status(this.#probeOptions(context));
+        const observed = this.#maintenance === null ?
+          await this.#direct(context, endpoint).status(this.#probeOptions(context)) :
+          await this.#direct(context, endpoint).maintenanceStatus(this.#probeOptions(context));
         context.budget.check();
         this.#metadata = endpoint;
-        return { head, endpoint };
+        return this.#maintenance === null ? { head: observed, endpoint } : { head: observed.status, endpoint, maintenance: observed };
       } catch (error) {
         context.budget.check();
         if (!SUSPECT(error)) throw error;
@@ -185,7 +198,8 @@ export class OwnerController {
 
   #sameObservation(context, observation) {
     this.#unchanged(context, observation.status);
-    if (!this.#lineage.some((policy) => belongsToController(policy, observation.prepared.input))) {
+    if (!this.#lineage.some((policy) => belongsToController(policy, observation.prepared.input)) &&
+      !(this.#maintenance !== null && this.#maintenance.allowsTerminal(observation, context.maintenance))) {
       throw new ClientError('POLICY', 'The durable first winner belongs to a foreign owner policy');
     }
   }
@@ -208,7 +222,25 @@ export class OwnerController {
     context.head = authority.head; context.endpoint = authority.endpoint;
     const head = context.head, policy = this.#policy;
     if (!isDeepStrictEqual(this.#base, head)) {
-      this.#base = head; this.#windows.clear(); this.#prepared = null; this.#candidate = 0;
+      // A different physical GC checkpoint does not make one failed worker
+      // healthy, nor is it another failed probe. Logical/owner/auth changes do
+      // invalidate the window. Never carry a prepared mutation across any S.
+      const sameProbeBase = this.#maintenance !== null && this.#base !== null && Object.keys(head).every((key) =>
+        ['head_serial', 'storage'].includes(key) || isDeepStrictEqual(this.#base[key], head[key]));
+      this.#base = head;
+      if (!sameProbeBase) this.#windows.clear();
+      this.#prepared = null; this.#candidate = 0;
+    }
+    if (this.#maintenance !== null) {
+      context.maintenance = authority.maintenance; context.phase = head.owner_plan?.phase.kind ?? null;
+      let managed;
+      try {
+        managed = await this.#maintenance.advance(context, { policy: this.#policy,
+          direct: (endpoint) => this.#direct(context, endpoint), owner: () => this.#owner(context),
+          probe: (worker, slot) => this.#probe(context, worker, slot), worker: (id) => this.#worker(id),
+          unchanged: (observed) => this.#unchanged(context, observed) });
+      } finally { this.#recovery = this.#maintenance.recoveryClass !== null; }
+      if (managed !== null) return managed;
     }
     this.#recovery = head.owner_plan?.phase.kind === 'claimed';
     if (head.lifecycle !== 'ready' || head.storage.plan !== null || head.storage.sweep !== null || head.storage.terminal !== null) {
@@ -217,7 +249,7 @@ export class OwnerController {
     const current = this.#worker(head.owner_instance);
     if (current === undefined) return ['blocked', 'UNKNOWN_OWNER'];
     if (head.owner_plan !== null) {
-      if (head.owner_plan.reference.creator !== policy.principal) return ['blocked', 'FOREIGN_CREATOR'];
+      if (head.owner_plan.reference.creator !== policy.principal && this.#maintenance === null) return ['blocked', 'FOREIGN_CREATOR'];
       const observation = await this.#owner(context).observe({ creator: head.owner_plan.reference.creator,
         operation: head.owner_plan.reference.operation }, context.budget.options());
       this.#sameObservation(context, observation);
@@ -230,8 +262,8 @@ export class OwnerController {
     // Explicit irreversible retirement is a deployment decision, not a failed
     // probe. Never send the old guard to a newly reused endpoint and then call
     // TARGET_MISMATCH evidence of death.
-    const health = retiredWorker(policy, current.workerInstance) ?
-      { healthy: false, mature: true } : await this.#probe(context, current, 'owner');
+    const health = context.precheckedHealth ?? (retiredWorker(policy, current.workerInstance) ?
+      { healthy: false, mature: true } : await this.#probe(context, current, 'owner'));
     if (head.active && health.healthy) return ['healthy', 'CURRENT_OWNER_RESPONDED'];
     if (!health.healthy && !health.mature) return ['waiting', 'OWNER_SUSPICION_INCOMPLETE'];
     if (health.healthy && !policy.modes.activate) return ['blocked', 'AUTOMATIC_ACTIVATION_DISABLED'];
@@ -257,7 +289,7 @@ export class OwnerController {
       if (!health.mature) return ['waiting', 'TARGET_SUSPICION_INCOMPLETE'];
       return this.#policy.modes.cancel ? this.#mutate(context, 'abort', inspected.prepared) : ['blocked', 'AUTOMATIC_CANCEL_DISABLED'];
     }
-    if (!context.recovery) return ['waiting', 'RECOVERY_REQUIRES_NEXT_TICK_BUDGET'];
+    if (!context.recovery || context.recoveryClass !== 'owner') return ['waiting', 'RECOVERY_REQUIRES_NEXT_TICK_BUDGET'];
     return this.#mutate(context, 'resume', inspected.prepared);
   }
 

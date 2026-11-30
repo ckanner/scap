@@ -1,8 +1,10 @@
 # HEAD10：可恢复的持续维护与完整成本账本
 
-状态：**先行设计，未实现、未运行真实维护合同。** 本文和独立有限模型供提交审查；
-不改变当前 `initial_head_format=6`、`supported_head_formats=[6,7,8,9]`，不认证
-AWS Standard、生产 SLO 或长期成本收敛。工作基线为 `57a9e4d`；生产实现须另行冻结。
+状态：**HEAD10 生产实现草稿；单位验证进行中，真实维护合同 NOT_RUN。** 首版设计
+与独立模型基线为 `57a9e4d`，设计已先行提交；后续生产源码须单独冻结和验收。
+已验收的格式基线仍是 `initial_head_format=6`、`supported_head_formats=[6,7,8,9]`；
+本 PR 的 HEAD10 类型、原意图与各 typed 阶段是待验收的新能力，创建格式仍为 6。
+本文不认证 AWS Standard、生产 SLO、长期成本收敛或连续历史/PITR。
 
 本方案承接[当前 R4 目标](../engineering/status-2026-11-30.md)，复用
 [HEAD6](head6-compaction-gc.md)、[终态退休](terminal-storage-retirement.md)、
@@ -80,7 +82,7 @@ maintenance = {
   pending: null | { intent_serial, policy_epoch, intent_hash, kind, phase, original, reference },
   last: null | { intent_serial, policy_epoch, intent_hash, kind, terminal_serial, outcome },
   progress: {
-    closed_through_epoch, compacted_through_epoch,
+    closed_through_epoch, captured_through_epoch, compacted_through_epoch,
     snapshot_attempts, activation_attempts, need_activation,
     gc: { round, through_generation, generation, after, at_round_end }
   },
@@ -151,6 +153,13 @@ count-based 保留必须在用户接受之前说明：连续关闭窗口会使�
 每次 capture 仍检查实际 gross bytes 与 snapshot_limits。没有余量时阻断捕获并报告，
 不能先悄悄释放一个旧点来取得空间。当前 A、未释放点、CopyBasis 都保留完整保护。
 
+`captured_through_epoch` 只表示已成功捕获的**满窗关闭前边界**。Capture accept 从原
+窗口派生 `trigger_epoch`：真实 `Window::full` 时为当前 epoch，否则必须 null；完成
+时只有非 null 才原子推进该进度。显式在半窗提前 capture 仍产生正常受管快照，但不
+消耗后来满窗的自动捕获资格。自动 close 在当前 cadence 已到且这个满窗尚未被捕获时
+必须阻断；不能只依赖本地 controller 恰好先选择 capture。进度留在同 HEAD，重启后
+也不会因重抓同一满窗永久阻止 close。
+
 ## 5. 管理状态与 API
 
 ### 5.1 `maintenance_status`
@@ -167,7 +176,11 @@ gross logical bytes、政策和 pending 原输入、原 plan/batch 摘要、dura
 
 元数据可读不等于 Deleted named 库有退休授权。真正 `retire_named_storage` 仍须从原
 Creation/删除或取消 proof 构造现有 `VerifiedDeletionSource`；名称后来复用、ForeignOccupied
-均不能提供 losing Scope 的 final-A 清扫权。自动退休只针对政策明列并已经证明的原身份。
+均不能提供 losing Scope 的 final-A 清扫权。最终活动世代的 seal 只接受 explicit
+RetireStorage 决定；`gc=true` 不扩大成这项授权。Deleted 尚未 seal 时，自动 controller
+报 `BLOCKED_NEEDS_RETIRE_DECISION`。管理员先接受携带原 direct/named 删除身份的
+持久意图后，新 controller 才能接续同一意图，完成 seal 并公平清扫；不必从本地日志
+找回丢失的首次退休命令。
 
 ### 5.2 封闭的新入口
 
@@ -204,7 +217,7 @@ GC mutation 入口对该 HEAD 永久失败关闭。读与历史 inspect 保留�
 | GcPage / Discover | 固定 round/M_cut/generation/after；原下一页位置 | 原 LIST 和 exact inspect 最多 32 项；非空候选的 checkpoint 与 intent phase 同 CAS，未授权 DELETE |
 | GcPage / Dispose | 同一 batch serial、原完整 key/hash/ETag/disposition | 沿原 fresh checkpoint 条件删除；确定 disposition 先持久化并 exact 观察；clear checkpoint、推进 cursor、结束 intent 必须同一次 HEAD CAS |
 | GcPage / Empty | LIST 页虽为空或候选全 Missing，但原输入仍固定 | **仍做一条 HEAD CAS** 持久 next_after/exhausted 与完成记录；不能沿用现有 gc_prepare 的“无 checkpoint 所以不写 HEAD”作为新游标证据 |
-| RetireStorage | 原 direct Scope 或经核实的 named Creation/删除证明 | 保留原 final-A terminal seal 条件；有 retained points 时失败关闭；seal 和受管完成记录同 CAS |
+| RetireStorage | explicit 决定中的原 direct Scope 或经核实的 named Creation/删除证明 | Automatic 首次 admission 拒绝；既有 exact pending 可接续；有 retained points 时失败关闭；seal 和受管完成记录同 CAS |
 
 Capture 和 OwnerActivate 的 `original.expected_head_serial` 是**accept 后的 S**，不是
 accept 前的 S；operation 同样固定为 intent_serial。descriptor 的 admission body/ETag
@@ -322,9 +335,11 @@ controller 先给已批准 owner policy 一次推进机会；已 accepted owner 
 构造器只在允许的 maintenance phase 中执行并保持 slot；owner pending 与 copy/sweep
 不共存。受管 activate-only 在 prepare 前先持久 reserve 身份/成本；owner Active 的 CAS
 同时结束匹配的维护意图并清 need_activation，但不伪造 native Session 句柄。其他已批准
-owner takeover 成功后，维护可 fresh 观察 active，再单独清 need_activation；其成本单独
-计入 owner 域，不冒充已被维护的 activation_attempt 上界包含。旧策略下未接受的 owner
-descriptor 继续由原完整 admission
+V2 owner 操作仅在维护 pending=None、实际合法原 Active publication 将当前 Ready HEAD
+从 inactive 推到 active 时，于**同一 sealed owner capability 的 CAS** 清 need_activation。
+不增加 S-only reconcile 操作，不从 status 或历史 Active marker 推断；不改 enabled、
+不生成维护 receipt、不计入维护 activation_attempt，其成本仍单独记在 owner 域。
+CAS 冲突/UNKNOWN 不得本地提前清持久标志。旧策略下未接受的 owner descriptor 继续由原完整 admission
 S/ETag/hash fence；policy 变更不能直接改写它。
 
 owner 与维护使用**同一** fleet admission/transport/recovery 池，不各自创建一个“全局
@@ -517,6 +532,7 @@ pub struct MaintenanceReceipt {
 
 pub struct MaintenanceProgress {
     pub closed_through_epoch: u64,
+    pub captured_through_epoch: u64,
     pub compacted_through_epoch: u64,
     pub snapshot_attempts: u64,
     pub activation_attempts: u64,
@@ -551,7 +567,7 @@ root/path/body。enum 中的小 phase 仍是 strict tagged enum，不允许无�
 | Work kind | 固定 original payload | 合法 phase / 外部权威 |
 | --- | --- | --- |
 | `close_full` | 原 request_epoch、完整 Window、retention、派生 nonce=intent_serial | 单阶段；原窗口身份不变 |
-| `capture` | 完整 PrepareSnapshotInput、原 SnapshotPoint、effective SnapshotLimits | 单阶段；prepare 的 immutable 记录不另改 HEAD |
+| `capture` | 完整 PrepareSnapshotInput、原 SnapshotPoint、effective SnapshotLimits、`trigger_epoch:null|u64` | 单阶段；prepare 的 immutable 记录不另改 HEAD；半窗 capture 不推进满窗进度 |
 | `release` | 一个 exact SnapshotRef | 单阶段；显式模式可释放非受管点，自动模式只释放 managed 子集 |
 | `compact` | plan serial、source、target、CopyBasis canonical hash、触发 epoch、adoption 标志 | `storage.plan.phase` 是唯一 copying/sealed phase，不再存第二份 |
 | `gc_page` | 完整原 GcCursor | `discover` 或 `batch { batch_serial }`；Pending/Disposed 从原 checkpoint 条目判定 |
@@ -563,6 +579,21 @@ policy 和 intent 的 hash 使用固定顺序的 **HTTP canonical 投影**（大
 Scope、IntentRef 中两个整数、policy digest 和整个 OriginalIntent，**不包含自己的 hash、
 后续 work phase 或易变当前 HEAD**。Rust/Node 必须共享固定向量，包括大于 2^53 的值；
 不得直接 hash serde 的持久数值 JSON，再让 Node hash 字符串 JSON。
+
+具体 strict 类型位于 `maintenance_format.rs`，有序 HTTP 投影位于
+`maintenance_canonical.rs`。顶层 identity preimage 字段顺序固定为 `scope, policy_epoch,
+intent_serial, policy_digest, original`；各嵌套对象顺序与公开 Rust 类型声明一致，tagged
+enum 先 `kind` 再声明字段。JSON 使用 UTF-8、无空白、无换行；不对键重排序。u32 字段
+`version/count/page_count/max_entries/max_points/keep_last_managed_points/adopted_from_format` 保留
+JSON 整数；全部 u64 按 canonical Decimal 编为字符串，nullable 必须显式 null。
+`CopyAdoption={adopted_from_format:u32,original_basis_hash:String}` 记录升级来源，
+规范化后的 hash 为同一个 Compact payload 的 `basis_hash`。Capture 的 `trigger_epoch`
+参与原 intent hash，不能在恢复时从后来窗口状态重新推断。
+Capture label 固定为 `maintenance:{policy_epoch}:{intent_serial}`。受管 owner 的 nonce
+按 intent_serial 派生为 claim=S、cancel=S+1、activate=S+2、abort=S+3；checked 算术
+和全局 reserve 保证可表示，恢复不得重新选 nonce。CopyBasis commitment 单独使用
+`SCAPCOPYBASIS1\0` 加有序持久 numeric JSON；其 hash 作为不透明 hash 进入 HTTP original，
+SDK 不从局部 status 反推完整 CopyBasis。
 
 Head 新字段是严格的 `Option<Maintenance>`：6–9 必须省略，10 必须 present 且非 null。
 HEAD10 的 snapshot family 全部 present，owner_plan 保留既有可省略语义，restore_origin
@@ -670,7 +701,7 @@ Capture/OwnerActivate 的累计 attempt 在这个 accept CAS 中 checked 增加�
 准备也不退回计数。configure/pause/未观察 admission fence 自己各消耗 1S；policy_epoch、
 GC round 和每类累计计数也分别 checked，不从 saturating 值继续。
 
-所有 HEAD10 candidate 统一检查 `maintenance_format::room(next)`，静态 decode 也检查
+所有 HEAD10 candidate 统一检查 `maintenance_validation::room(next)`，静态 decode 也检查
 同一条件。安全的全局 debt 为表中 phase reserve，加 `2 * future_live_points`（HEAD10
 显式 release 需要 accept+release）、独立 pending owner 的 1S/1R、尚需的生命周期删除
 1S/1R，以及尚需的 retire accept+seal 2S。pending Capture 的 future_live_points 包括

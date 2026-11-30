@@ -59,6 +59,7 @@ struct State {
     corrupt_create: bool,
     gets: usize,
     operations: usize,
+    operation_trace: Vec<(bool, String)>,
     fail_at: Option<usize>,
     preserve_replaced_etag: bool,
     replace: Option<(usize, String, Vec<u8>)>,
@@ -68,6 +69,20 @@ struct State {
 }
 
 impl Memory {
+    pub(super) fn operation_trace(&self) -> Vec<(bool, String)> {
+        self.inner.lock().unwrap().operation_trace.clone()
+    }
+    pub(super) fn fork(&self) -> Arc<Self> {
+        let state = self.inner.lock().unwrap();
+        Arc::new(Self {
+            inner: Mutex::new(State {
+                values: state.values.clone(),
+                serial: state.serial,
+                ..State::default()
+            }),
+        })
+    }
+
     pub(super) fn operation_count(&self) -> usize {
         self.inner.lock().unwrap().operations
     }
@@ -168,6 +183,7 @@ impl Objects for Memory {
         }
         let mut state = self.inner.lock().unwrap();
         state.operations += 1;
+        state.operation_trace.push((false, key.to_owned()));
         if state.fail_at == Some(state.operations) {
             return Err(StoreError::Unknown);
         }
@@ -220,6 +236,7 @@ impl Objects for Memory {
         }
         let mut state = self.inner.lock().unwrap();
         state.operations += 1;
+        state.operation_trace.push((true, key.to_owned()));
         state.put_keys.push(key.to_owned());
         if state.fail_at == Some(state.operations) {
             return Err(StoreError::Unknown);

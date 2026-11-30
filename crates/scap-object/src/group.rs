@@ -116,7 +116,9 @@ impl VerifiedGroupTransition {
             return Err(Error::Limit);
         }
         base.head.validate().map_err(Error::Format)?;
-        if !crate::snapshot_format::cleanup_room(&next) {
+        if !crate::snapshot_format::cleanup_room(&next)
+            || !crate::maintenance_validation::room(&next)
+        {
             return Err(Error::Limit);
         }
         next.validate().map_err(Error::Format)?;
@@ -207,7 +209,9 @@ impl Database {
             let mut reserved = base.head.clone();
             reserved.revision += count;
             reserved.head_serial += count;
-            if !crate::snapshot_format::cleanup_room(&reserved) {
+            if !crate::snapshot_format::cleanup_room(&reserved)
+                || !crate::maintenance_validation::room(&reserved)
+            {
                 return Ok(None);
             }
             let window = &base.head.windows[0];

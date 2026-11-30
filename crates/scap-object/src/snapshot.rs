@@ -285,13 +285,14 @@ impl Database {
         Self::ready(base)?;
         Self::snapshot_idle(base)?;
         let mut next = base.clone();
-        next.format = 9;
+        next.format = next.format.max(9);
         next.head_serial = base.head_serial.checked_add(1).ok_or(Error::Limit)?;
         next.snapshots
             .get_or_insert_with(Vec::new)
             .push(descriptor.entry());
         next.snapshot_limits = Some(descriptor.limits.clone());
         next.restore_origin.get_or_insert(None);
+        crate::maintenance::captured(base, &mut next, &descriptor.entry())?;
         descriptor
             .limits
             .fits(entries(&next))
@@ -304,10 +305,23 @@ impl Database {
     }
 
     fn snapshot_publish(&self, base: Snapshot, next: Head, deadline: Instant) -> Result<(), Error> {
+        self.snapshot_publish_inner(base, next, None, deadline)
+    }
+
+    fn snapshot_publish_inner(
+        &self,
+        base: Snapshot,
+        next: Head,
+        permit: Option<&crate::maintenance::MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<(), Error> {
         if !cleanup_room(&next) {
             return Err(Error::Limit);
         }
         let candidate = VerifiedSnapshotTransition { base, next };
+        if let Some(permit) = permit {
+            return crate::maintenance::snapshot_transition(self, candidate, permit, deadline);
+        }
         let publication = PreparedHead::snapshot(self, candidate, deadline)?;
         self.publish_healthy(publication)
     }
@@ -318,6 +332,16 @@ impl Database {
         input: &PrepareSnapshotInput,
         deadline: Instant,
     ) -> Result<PreparedSnapshot, Error> {
+        self.snapshot_prepare_inner(principal, input, None, deadline)
+    }
+
+    pub(crate) fn snapshot_prepare_inner(
+        &self,
+        principal: u64,
+        input: &PrepareSnapshotInput,
+        permit: Option<&crate::maintenance::MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<PreparedSnapshot, Error> {
         input.validate().map_err(Error::Format)?;
         let deadline = self.options.deadline(deadline, false);
         let database = self.snapshot_budget(deadline);
@@ -325,6 +349,18 @@ impl Database {
         let key = snapshot_records::key(&self.scope, &identity, false);
         let mut stored = database.objects.get(&key, MAX_DESCRIPTOR, deadline);
         let base = database.snapshot_head(principal, true, deadline)?;
+        crate::maintenance::mutation_access(
+            &base.head,
+            permit,
+            &crate::maintenance::AdvanceStep::Capture {},
+        )?;
+        if let Some(permit) = permit {
+            let intent = permit.check(&base.head, &crate::maintenance::AdvanceStep::Capture {})?;
+            if !matches!(intent.original.payload, crate::maintenance::OriginalWork::Capture { input: ref original, .. } if original == input)
+            {
+                return Err(Error::Conflict);
+            }
+        }
         if matches!(stored, Err(StoreError::Missing)) {
             stored = database.objects.get(&key, MAX_DESCRIPTOR, deadline);
         }
@@ -354,7 +390,7 @@ impl Database {
             }
             Err(error) => return Err(Error::Store(error)),
         }
-        if input.creator != principal {
+        if input.creator != principal && permit.is_none() {
             return Err(Error::Denied);
         }
         if input.expected_revision != base.head.revision
@@ -441,11 +477,26 @@ impl Database {
         reference: &SnapshotRef,
         deadline: Instant,
     ) -> Result<SnapshotObservation, Error> {
+        self.snapshot_capture_inner(principal, reference, None, deadline)
+    }
+
+    pub(crate) fn snapshot_capture_inner(
+        &self,
+        principal: u64,
+        reference: &SnapshotRef,
+        permit: Option<&crate::maintenance::MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<SnapshotObservation, Error> {
         reference.validate().map_err(Error::Format)?;
         let deadline = self.options.deadline(deadline, false);
         let database = self.snapshot_budget(deadline);
         let (base, descriptor, observed) =
             database.snapshot_view(principal, &reference.identity(), true, deadline)?;
+        crate::maintenance::mutation_access(
+            &base.head,
+            permit,
+            &crate::maintenance::AdvanceStep::Capture {},
+        )?;
         if descriptor.reference() != *reference {
             return Err(Error::Conflict);
         }
@@ -461,7 +512,7 @@ impl Database {
             return Err(objects.observe(Error::Corrupt));
         }
         let next = Self::snapshot_capture_head(&base.head, &descriptor)?;
-        database.snapshot_publish(base, next.clone(), deadline)?;
+        database.snapshot_publish_inner(base, next.clone(), permit, deadline)?;
         Ok(SnapshotObservation {
             head: next,
             prepared: prepared(&descriptor),
@@ -476,11 +527,26 @@ impl Database {
         reference: &SnapshotRef,
         deadline: Instant,
     ) -> Result<SnapshotObservation, Error> {
+        self.snapshot_release_inner(principal, reference, None, deadline)
+    }
+
+    pub(crate) fn snapshot_release_inner(
+        &self,
+        principal: u64,
+        reference: &SnapshotRef,
+        permit: Option<&crate::maintenance::MaintenancePermit>,
+        deadline: Instant,
+    ) -> Result<SnapshotObservation, Error> {
         reference.validate().map_err(Error::Format)?;
         let deadline = self.options.deadline(deadline, false);
         let database = self.snapshot_budget(deadline);
         let (base, descriptor, observed) =
             database.snapshot_view(principal, &reference.identity(), false, deadline)?;
+        crate::maintenance::mutation_access(
+            &base.head,
+            permit,
+            &crate::maintenance::AdvanceStep::Release {},
+        )?;
         if descriptor.reference() != *reference {
             return Err(Error::Conflict);
         }
@@ -521,7 +587,8 @@ impl Database {
             .as_mut()
             .expect("a retained point belongs to HEAD9")
             .retain(|entry| entry.reference != *reference);
-        database.snapshot_publish(base, next.clone(), deadline)?;
+        crate::maintenance::released(&base.head, &mut next, reference)?;
+        database.snapshot_publish_inner(base, next.clone(), permit, deadline)?;
         Ok(SnapshotObservation {
             head: next,
             prepared: prepared(&descriptor),
@@ -541,6 +608,7 @@ impl Database {
         let deadline = self.options.deadline(deadline, false);
         let database = self.snapshot_budget(deadline);
         let base = database.snapshot_head(principal, false, deadline)?;
+        crate::maintenance::no_pending(&base.head)?;
         if base.head.revision != expected_revision {
             return Err(Error::Conflict);
         }
@@ -554,7 +622,7 @@ impl Database {
         limits.validate().map_err(Error::Format)?;
         limits.fits(entries(&base.head)).map_err(|_| Error::Limit)?;
         let mut next = Self::next(&base.head, nonce)?;
-        next.format = 9;
+        next.format = next.format.max(9);
         next.snapshots.get_or_insert_with(Vec::new);
         next.snapshot_limits = Some(limits);
         next.restore_origin.get_or_insert(None);
