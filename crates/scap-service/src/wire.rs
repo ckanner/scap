@@ -184,6 +184,7 @@ pub enum Action {
         expected_worker_instance: Option<Decimal>,
     },
     StorageStatus {},
+    MaintenanceStatus {},
     RetireStorage {
         expected_head_serial: Decimal,
     },

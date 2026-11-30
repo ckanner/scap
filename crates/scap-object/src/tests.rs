@@ -351,6 +351,88 @@ fn explicit_creation_rejects_reuse_and_missing_is_not_auto_initialized() {
 }
 
 #[test]
+fn maintenance_status_needs_admin_but_no_payload_read_or_ready_lifecycle() {
+    for lifecycle in [
+        Lifecycle::Ready,
+        Lifecycle::Maintenance,
+        Lifecycle::Deleted,
+        Lifecycle::Provisioning,
+    ] {
+        let (objects, database) = fixture();
+        let mut head = database.read_head(deadline()).unwrap().head;
+        head.active = false;
+        head.lifecycle = lifecycle;
+        head.policy[0].read = false;
+        head.policy[0].write = false;
+        head.policy.push(Permission {
+            principal: 8,
+            read: true,
+            write: false,
+            admin: false,
+        });
+        if head.lifecycle == Lifecycle::Provisioning {
+            head.creation = Some(NamedCreation {
+                creator: 7,
+                operation: 1,
+                name_hash: "a".repeat(64),
+                descriptor_hash: "b".repeat(64),
+            });
+        }
+        let key = head_key(&database.scope);
+        objects.set(key.clone(), encode_head(&head).unwrap());
+        for (stored_key, _) in objects.entries() {
+            if stored_key != key {
+                objects.remove(&stored_key);
+            }
+        }
+        let operations = objects.operation_count();
+        let puts = objects.puts_for(&key);
+        assert_eq!(database.maintenance_status(7, deadline()).unwrap(), head);
+        assert_eq!(objects.operation_count(), operations + 1);
+        assert!(matches!(
+            database.maintenance_status(8, deadline()),
+            Err(Error::Denied)
+        ));
+        assert_eq!(objects.operation_count(), operations + 2);
+        assert_eq!(objects.puts_for(&key), puts);
+    }
+}
+
+#[test]
+fn maintenance_status_refreshes_acl_and_preserves_head_transport_failures() {
+    let (objects, database) = fixture();
+    let original = database.maintenance_status(7, deadline()).unwrap();
+    let mut changed = Database::next(&original, 99).unwrap();
+    changed.auth_epoch += 1;
+    changed.policy[0].admin = false;
+    changed.policy.push(Permission {
+        principal: 8,
+        read: false,
+        write: false,
+        admin: true,
+    });
+    let key = head_key(&database.scope);
+    objects.set(key.clone(), encode_head(&changed).unwrap());
+    assert!(matches!(
+        database.maintenance_status(7, deadline()),
+        Err(Error::Denied)
+    ));
+    assert_eq!(database.maintenance_status(8, deadline()).unwrap(), changed);
+    let puts = objects.puts_for(&key);
+    objects.fail(false, key.clone(), StoreError::Unknown);
+    assert!(matches!(
+        database.maintenance_status(8, deadline()),
+        Err(Error::Store(StoreError::Unknown))
+    ));
+    objects.remove(&key);
+    assert!(matches!(
+        database.maintenance_status(8, deadline()),
+        Err(Error::Store(StoreError::Missing))
+    ));
+    assert_eq!(objects.puts_for(&key), puts);
+}
+
+#[test]
 fn real_sql_and_random_result_survive_complete_compute_reconstruction() {
     let (objects, database) = fixture();
     let temp = tempfile::tempdir().unwrap();

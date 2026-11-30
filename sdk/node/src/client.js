@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer';
 import * as wire from './wire.js';
 import * as ownerPlan from './owner_plan_wire.js';
 import * as snapshot from './snapshot_wire.js';
+import * as maintenance from './maintenance_wire.js';
 import { Transport } from './transport.js';
 
 export { ClientError, RemoteError, UnknownError, CommittedResultError, RouteError } from './errors.js';
@@ -95,6 +96,11 @@ export class Client {
   }
 
   status(options) { return this.#status({ operation: 'status' }, options); }
+
+  maintenanceStatus(options) {
+    return this.#call({ operation: 'maintenance_status' },
+      (value) => maintenance.status(value, this.#scope), options);
+  }
 
   guardedStatus(workerInstance, options) {
     return this.#status({ operation: 'status', expected_worker_instance: wire.decimal(workerInstance) }, options);

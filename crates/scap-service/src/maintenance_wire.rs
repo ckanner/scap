@@ -1,0 +1,33 @@
+//! Fresh, bounded ADMIN metadata; no native image or payload reads.
+
+use scap_object::format::{Head, Retention, Window, PAGE_SIZE};
+use serde_json::{json, Value};
+
+use crate::wire::{self, Decimal};
+
+fn window(value: &Window, retention: &Retention) -> Value {
+    json!({"epoch": Decimal(value.epoch), "count": value.count,
+        "result_bytes": Decimal(value.result_bytes), "full": value.full(retention)})
+}
+
+pub fn status(head: &Head) -> Value {
+    let windows: Vec<_> = head
+        .windows
+        .iter()
+        .map(|value| window(value, &head.retention))
+        .collect();
+    let snapshots = head.snapshots.as_deref().unwrap_or(&[]);
+    let gross = snapshots
+        .iter()
+        .try_fold(0_u64, |total, entry| {
+            total.checked_add(u64::from(entry.point.page_count) * PAGE_SIZE as u64)
+        })
+        .expect("validated retained-point count and page bounds");
+    json!({"version": 1, "status": wire::status(head), "head_format": head.format,
+        "current_window": windows.first().expect("validated HEAD has a current window"),
+        "windows": windows,
+        "snapshots": {"count": snapshots.len(), "managed_count": 0,
+            "gross_logical_bytes": Decimal(gross),
+            "limits": head.snapshot_limits.as_ref().map(crate::snapshot_wire::limits)},
+        "maintenance": null})
+}

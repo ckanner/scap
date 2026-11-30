@@ -13,7 +13,7 @@ const CATALOGUE = new Set(['prepare_create', 'resume_create', 'abort_create',
   'inspect_create_operation', 'prepare_restore', 'inspect_restore', 'abort_restore',
   'resolve_name', 'delete_name', 'named_storage_status', 'retire_named_storage']);
 const DISCOVERY = new Set(['list_names', 'deployment_inventory']);
-const READ = new Set(['status', 'query', 'open', 'storage_status', 'named_storage_status',
+const READ = new Set(['status', 'query', 'open', 'storage_status', 'maintenance_status', 'named_storage_status',
   'inspect_create_operation', 'inspect_restore', 'resolve_name', 'owner_inspect', 'snapshot_inspect', 'snapshot_list', ...DISCOVERY]);
 
 export function duration(value) {

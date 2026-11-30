@@ -482,6 +482,13 @@ impl Database {
         Ok(snapshot.head)
     }
 
+    /// Fresh ADMIN metadata only; this does not grant data or retirement access.
+    pub fn maintenance_status(&self, principal: u64, deadline: Instant) -> Result<Head, Error> {
+        let snapshot = self.read_head(deadline)?;
+        Self::permission(&snapshot.head, principal, false, false, true)?;
+        Ok(snapshot.head)
+    }
+
     fn verify_closure(
         &self,
         objects: &ObjectContext,

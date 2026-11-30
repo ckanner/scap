@@ -262,6 +262,10 @@ impl Engine {
         let head = match action {
             Action::Create { nonce } => database.create(principal, nonce.0, deadline)?,
             Action::Status { .. } => database.status(principal, deadline)?,
+            Action::MaintenanceStatus {} => {
+                let head = database.maintenance_status(principal, deadline)?;
+                return control_response(crate::maintenance_wire::status(&head), output);
+            }
             Action::StorageStatus {} => {
                 entry.session = None;
                 database.storage_status(principal, deadline)?

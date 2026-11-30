@@ -1,7 +1,7 @@
 /** Compile-only public API contract; it never supplies runtime coverage. */
 import { CatalogueClient, DiscoveryClient, Client, RoutedClient, OwnerClient, OwnerPlanClient, OwnerController, OwnerControllerFleet, ControllerHttp, readControllerEntries, readControllerConfiguration, runControllerFleet, createControllerPolicy, RouteError, OwnerReconcileError, UnknownError, RemoteError,
   type SavedOwnerInput, type PreparedOwner, type OwnerPreparation, type OwnerObservation, type OwnerPlan,
-  type SavedSnapshotInput, type PreparedSnapshot, type SnapshotObservation, type SnapshotListing,
+  type SavedSnapshotInput, type PreparedSnapshot, type SnapshotObservation, type SnapshotListing, type MaintenanceStatus,
   type DatabaseStatus, type SweepReport, type OwnerIntent, type ActiveOwner, type OwnerInspection, type NamePage, type InventoryPage, type Creation, type PreparedCreate,
   type CreationProgress, type AbortProgress, type DeletionProgress, type Named, type PreparedRestore, type RestoreProgress,
   type CatalogueIntent, type CatalogueResult, type ResourceRejection } from '../src/client.js';
@@ -110,6 +110,14 @@ async function contract() {
   // @ts-expect-error Normal deletion preserves its explicit original HEAD revision.
   client.deleteName({ creation, control_operation: '13', expected_name_revision: '2', nonce: '13' });
   const db = new Client({ endpoint: 'https://example.invalid/v1', token: 'synthetic-typecheck-only-credential', scope, principal: '7' });
+  const maintenance: MaintenanceStatus = await db.maintenanceStatus();
+  const retainedBytes: string = maintenance.current_window.result_bytes;
+  const fullWindow: boolean = maintenance.current_window.full;
+  // @ts-expect-error Management observations cannot change persisted policy.
+  maintenance.snapshots.managed_count = 1;
+  // @ts-expect-error A metadata read never accepts a client-supplied cursor.
+  db.maintenanceStatus({ after: 'untrusted' });
+  void retainedBytes; void fullWindow;
   const guarded: DatabaseStatus = await db.guardedStatus('10', { timeoutMs: 1000 });
   const snapshotInput: SavedSnapshotInput = db.prepareSnapshotInput({ creator: '7', operation: '61',
     expected_revision: guarded.revision, expected_head_serial: guarded.head_serial, label: 'before migration' });

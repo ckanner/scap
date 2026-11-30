@@ -228,6 +228,28 @@ export interface SnapshotListing {
   readonly limits: SnapshotLimits | null;
 }
 
+export interface MaintenanceWindow {
+  readonly epoch: Decimal;
+  readonly count: number;
+  readonly result_bytes: Decimal;
+  /** Includes admission space for the maximum encoded result, not only count. */
+  readonly full: boolean;
+}
+export interface MaintenanceStatus {
+  readonly version: 1;
+  readonly status: DatabaseStatus;
+  readonly head_format: 6 | 7 | 8 | 9;
+  readonly current_window: MaintenanceWindow;
+  readonly windows: readonly MaintenanceWindow[];
+  readonly snapshots: {
+    readonly count: number;
+    readonly managed_count: number;
+    readonly gross_logical_bytes: Decimal;
+    readonly limits: SnapshotLimits | null;
+  };
+  readonly maintenance: null;
+}
+
 export interface OwnerIdentity { readonly creator: Decimal; readonly operation: Decimal }
 export interface OwnerPlanRef extends OwnerIdentity { readonly descriptor_hash: string }
 export interface OwnerNonces {
@@ -662,6 +684,8 @@ export class Client {
   save(request: TrackedRequest): string;
   restore(serialized: string): TrackedRequest;
   status(options?: CallOptions): Promise<DatabaseStatus>;
+  /** Fresh ADMIN metadata; no image recovery, payload traversal or mutation. */
+  maintenanceStatus(options?: CallOptions): Promise<MaintenanceStatus>;
   /** Guard the receiving service instance without requiring it to own the database. */
   guardedStatus(workerInstance: Decimal, options?: CallOptions): Promise<DatabaseStatus>;
   open(options?: CallOptions): Promise<DatabaseStatus>;
