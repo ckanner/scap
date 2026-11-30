@@ -2,6 +2,7 @@
 
 pub mod catalogue;
 pub mod format;
+pub mod history;
 pub mod maintenance;
 pub mod options;
 pub mod owner;

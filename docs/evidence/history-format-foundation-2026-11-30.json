@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "stage": "R5-H1-FORMAT-FOUNDATION",
+  "date": "2026-11-30",
+  "timezone": "America/New_York",
+  "parent_commit": "4b85d40d11119825124db2a1c0b13a4c354f4212",
+  "head10_dependency": "4eb58f24e49e02d8a3bb5622895d29537572cc28",
+  "source_files": [
+    {
+      "path": "crates/scap-object/src/history.rs",
+      "sha256": "7903491a9b26d46468b6bb4424e4499b07e2c8e0aa1f4b2bae847f6af61f4c95",
+      "bytes": 22244
+    },
+    {
+      "path": "crates/scap-object/src/history_tests.rs",
+      "sha256": "a13787ad0fc0dc9c6797fcb0ac00ca992bada67caf822eb4baf42b5b6e4908ef",
+      "bytes": 23470
+    },
+    {
+      "path": "crates/scap-object/src/lib.rs",
+      "sha256": "9c9260f9ef9ae3d1fb4ed1b9e54f2c34217fc25ae8c435129fb7f4c98a53b9ca",
+      "bytes": 44706
+    },
+    {
+      "path": "contracts/coverage-policy.json",
+      "sha256": "264bd24fd6ede63bec8e8273387176eea2e69d5c22d7015d259459fc165f3700",
+      "bytes": 7384
+    }
+  ],
+  "checks": [
+    {
+      "name": "targeted_unit",
+      "status": "PASS",
+      "log": "r5-history-format-unit-01.log",
+      "sha256": "5ca33bcead33d9b518999916fd547b2c15f2e09db72e812d0ca3a5c7f074c903",
+      "bytes": 1459
+    },
+    {
+      "name": "strict_clippy",
+      "status": "PASS",
+      "log": "r5-history-format-clippy-01.log",
+      "sha256": "bd8280d1a4886be95e86532cb1ac304fde17740413c71eb242db71efdff24de2",
+      "bytes": 894
+    },
+    {
+      "name": "fmt",
+      "status": "PASS",
+      "log": "r5-history-format-fmt-01.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    }
+  ],
+  "unit_scope": {
+    "executed": 11,
+    "passed": 11,
+    "failed": 0,
+    "existing_tests_filtered_out": 539,
+    "whole_workspace_result": "NOT_RUN"
+  },
+  "coverage": "NOT_RUN",
+  "actual": "NOT_RUN",
+  "enabled_database_behavior": false,
+  "remaining": [
+    "formal immutable payload codec",
+    "HEAD11 full-consumer preservation and cleanup room",
+    "bounded index I/O and cursor",
+    "COPY/GC live history closure",
+    "typed history management capabilities",
+    "H2 ordinary/group atomic append and selection",
+    "H3 independent S1/S2 restoration",
+    "H4 qualified time source and UTC selection",
+    "H5 actual multi-round composition"
+  ]
+}

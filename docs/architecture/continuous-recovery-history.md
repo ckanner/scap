@@ -1,8 +1,9 @@
 # 连续恢复历史与可审计的时间点选择
 
-状态：**先行设计，未实现、未运行实际；不能据此宣称已支持 PITR。**
-更新：2026-11-30（纽约）。代码基线 `57a9e4d`，已有 HEAD6–9、S1/S2 与独立事务
-group commit；本方案的生产前置是独立审查的 **HEAD10 持续维护**，本方案分配 **HEAD11**。
+状态：**H0 模型及 H1 的格式基础已提交；其余实现与实际验收仍在进行，尚不支持 PITR。**
+更新：2026-11-30（纽约）。原设计基线 `57a9e4d`，已有 HEAD6–9、S1/S2 与独立事务
+group commit；本分支已同步 `4eb58f2` 的 **HEAD10 持续维护候选**，该前置仍须独立验收。
+本方案分配 **HEAD11**，目前未开放该格式的数据库升级或历史写入。
 本阶段属于[剩余目标 R5](../engineering/status-2026-11-30.md)，按设计、模型、生产
 实现、实际证据分别提交；未经维护者另行批准不合并、不发布。
 
@@ -367,7 +368,9 @@ managed 集合及其 release 条件在 H3 接口开放前显式冻结，不能�
 ### 5.2 COPY/GC 闭包与格式消费边界
 
 COPY basis 必须固定完整 history epoch/phase、容量与政策、floor/tail、index_root、
-time_source/coverage 和原 HEAD10 维护意图；时间封口不能在 COPY 期间隐式改变被复制
+time_source/coverage；HEAD10 维护授权继续由原 IntentRef 与
+OriginalWork::Compact 中的 basis_hash 绑定，不能把整份 maintenance slot 嵌回 CopyBasis，
+否则会把含 basis_hash 的意图递归纳入自身摘要。时间封口不能在 COPY 期间隐式改变被复制
 的 evidence。遍历全部索引节点、**live** 历史点的数据树
 及原有当前/结果/S1 闭包。只有全部验证复制后才可 Seal/Promote；GC 不基于时间
 TTL 判断对象安全。历史 trim 产生的旧 payload 仍需后续 COPY/退休/有界原 ETag
@@ -378,7 +381,9 @@ COPY closure、选中点的原生恢复分别执行原完整验证；任何已�
 原 quarantine/physical-fault 语义，不能作为“无历史”绕过。historical result 字节
 仍属于原请求身份，不能让其偶然 data_root 字段额外扩大 GC 保留闭包。
 
-H1 必须先完成格式、索引、闭包和全部 HEAD 保留检查，再允许内部 enable；下表中的
+H1 先完成 HEAD11 `history:null` 的全部消费者、保留 capability、格式、索引、闭包与
+统一清理余量，再允许内部 non-null enable。H2 尚未接通 append 时，active history 上
+的普通/group 写必须在 SQL 前拒绝，不能写入而漏记连续历史。下表中的
 H3 V2/S2 和 H4 时间能力必须在各自入口开放前完成全部消费者，不能用宽松 parser
 预先接收任意“未来类型”：
 
@@ -428,8 +433,25 @@ adapter，H4 才接 source-qualified time capability。原 result、request inde
 8 类操作长度为 4 的全部 **4096** 个词检验原条件与保护边；另有整数时刻与不确定区间
 穷举、容量/换槽/叶分裂路径预算验证及具名 unsafe projection 反例。
 
-这一提交只能记为 **H0 MODEL**，H1–H5 均为 **NOT_IMPLEMENTED / NOT_RUN**。
+原 `f7b6473` 只记为 **H0 MODEL**，没有生产历史行为。
 有限模型通过不能代替逐生产文件四维精确单位覆盖，也不能代替真实 412、响应丢失、
 CBU、revoke/trim/pin、COPY/GC 与合格时钟源故障证据。下一步先在已实现 HEAD10 基础上
 完成 H1 的 codec/index/闭包/guard，再按 H2–H5 各自冻结原件、业务/S3 请求、时间、磁盘、
 内存与成本预算后做 actual；本目录不授权运行一个未冻结的物理实验。
+
+### 6.2 H1 第一阶段：纯格式基础
+
+[history.rs](../../crates/scap-object/src/history.rs) 已实现有界的 history slot、publication、
+Anchor/Commit、时间证据、三层 index 节点和 summary 类型，以及显式域分离的政策、
+成员、publication 摘要。该模块只验证值，不提供 authority、保留 pin、S3 I/O 或数据库
+升级入口；正式 `Payload` 和 HEAD 解码仍只接受已有格式，因此不会在闭包消费者完成
+之前允许持久化不受保护的历史。
+
+11 项定向 Rust 单位验证所有支持的容量、196608/136347648-byte 保留界、最大 1508-byte
+条目及完整 frame 大小、wrap 后的物理槽位顺序、group 成员身份与 source revision、
+时间源和原 accepted publication 绑定、live 区间及 active tail、严格字段和必填 null。
+严格 Clippy 与格式检查通过。范围和原日志摘要见
+[阶段凭证](../evidence/history-format-foundation-2026-11-30.json)。
+
+这仍是 **H1 PARTIAL**：四维精确覆盖尚未运行，正式对象编码、HEAD11 全消费者、
+bounded index I/O、COPY/GC 闭包和管理 capability 尚未完成。H2–H5 尚未实现/运行。

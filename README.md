@@ -14,6 +14,8 @@ SCAP 面向大量独立租户／Agent 数据库：数据库页面、原请求结
 [R1 invocation 阶段计时](https://github.com/ckanner/scap/blob/4c4b5ce726038da62d073cb70879e11c312cf6d9/docs/engineering/invocation-observation-validation-2026-11-30.md) 已完成固定实际与独立审计。
 本分支继续实现 [HEAD10 持续维护](docs/engineering/maintenance-implementation.md)：核心、HTTP、SDK
 和共享 fleet 已接通，Rust 精确覆盖与完整多轮实际仍在进行；R4 尚未完成。
+本分支进一步提交[连续恢复历史 H1 格式基础](docs/architecture/continuous-recovery-history.md)：
+有界类型与 11 项定向单位已通过；HEAD11 升级、历史写入、选点恢复和实际验收仍待完成。
 组宽 8→4 已完成对照，但采用条件只有本地 2/4、CI 0/4 配对达标，group 继续默认关闭。
 完整的已完成项、真正剩余目标、条件性候选和外部输入见
 [11 月 30 日目标账本](docs/engineering/status-2026-11-30.md)，
