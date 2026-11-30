@@ -85,6 +85,7 @@
     "crates/scap-service/src/discovery_cursor/tests.rs",
     "crates/scap-service/src/discovery_wire/tests.rs",
     "crates/scap-service/src/engine/group_tests.rs",
+    "crates/scap-service/src/engine/maintenance_tests.rs",
     "crates/scap-service/src/engine/owner_tests.rs",
     "crates/scap-service/src/engine/snapshot_tests.rs",
     "crates/scap-service/src/engine/tests.rs",

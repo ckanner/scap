@@ -45,7 +45,16 @@ Node 新增 5 组单位，完整 Node 单位为 197 项；24 个生产 JS 模块
 函数和分支，独立 V8 检查器与覆盖负控通过。新模块为 5 functions / 30 ranges。
 TypeScript 正负类型合同已补充，固定编译器检查由 CI 另行验证。
 
-Rust 新增 2 个核心单位和 3 个服务单位。stable 核心、native/store/observe 与服务单位、
-格式检查及严格 Clippy 已通过；新的逐文件四维覆盖以这一候选的独立结果为准，不能直接
-继承 R1 的 86 文件计数。此接口尚未完成自己的真实 HTTP/S3 合同，状态为 **NOT_RUN**。
+Rust 新增 2 个核心单位和 3 个服务单位。独立冻结工作树的 fresh nightly 全量 1061 项
+单位通过；87 个生产 Rust 文件逐文件四维精确 100%，行 18867、函数 1701、region
+28561、branch 3708。stable 核心、native/store/observe 与服务单位均有本片结果；最终
+服务 342 + binary 1 项、格式检查及全 workspace 严格 Clippy 通过。
+
+首轮夜间单位通过但覆盖门禁失败：新 `cfg(test)` 文件未列入显式测试源码分类，且
+snapshot policy 的 Option/map 投影没有发出 branch 计数。随后只补充该真实测试文件的
+分类，并将 HEAD9 snapshot family 的原协议条件写为明确版本分支；没有排除生产源码、
+放宽四维门槛或接受 0/0。重新清理并收集完整 profile 后上述 87 文件门禁通过，原失败
+仍保留。最终原件为 `r4-status-workspace-coverage-02.json` 与对应 checker 日志。
+
+此接口尚未完成自己的真实 HTTP/S3 合同，状态为 **NOT_RUN**。
 R4 完整自动维护、长期成本、AWS 与生产 SLO 同样保持单列，不用本片读接口宣布完成。

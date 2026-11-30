@@ -17,6 +17,15 @@ pub fn status(head: &Head) -> Value {
         .map(|value| window(value, &head.retention))
         .collect();
     let snapshots = head.snapshots.as_deref().unwrap_or(&[]);
+    let limits = if head.format >= 9 {
+        crate::snapshot_wire::limits(
+            head.snapshot_limits
+                .as_ref()
+                .expect("validated snapshot family"),
+        )
+    } else {
+        Value::Null
+    };
     let gross = snapshots
         .iter()
         .try_fold(0_u64, |total, entry| {
@@ -28,6 +37,6 @@ pub fn status(head: &Head) -> Value {
         "windows": windows,
         "snapshots": {"count": snapshots.len(), "managed_count": 0,
             "gross_logical_bytes": Decimal(gross),
-            "limits": head.snapshot_limits.as_ref().map(crate::snapshot_wire::limits)},
+            "limits": limits},
         "maintenance": null})
 }
