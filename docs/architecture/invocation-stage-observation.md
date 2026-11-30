@@ -203,6 +203,68 @@ off 臂必须得到 404，on 臂必须得到结构有效、active=0 的 200。�
 因此用版本化适配器显式编排原独立审计函数，不能删除新字段后冒充旧配置通过，
 不能在运行期 monkeypatch 审计器或生产行为。
 
+### 7.3 专用故障合同 v1 的冻结预算
+
+独立 `experiments/invocation-stages` 故障合同复用既有 group-commit 的小型服务
+配置，组上限固定为 **4**；它不替代上一节 cap8 的开关性能矩阵。真实 SeaweedFS
+使用两个 64MiB volume，观测始终开启。先冻结源码/工具/二进制与本合同，再执行，
+失败保留原件，不自动重跑或临时延长期限。
+
+| 原 SQL 身份 | 固定动作 | 原响应要求 |
+| --- | --- | --- |
+| 1 | 建表 seed | ACK |
+| 11 | INSERT 11；阻塞原 HEAD 条件 PUT | 释放前无 ACK，释放后 ACK |
+| 12 | INSERT 12；阻塞原 immutable PUT | 释放前无 ACK，释放后 ACK |
+| 13 | INSERT 13；先拦截原 PUT 取得 key/serial，再阻塞同 key 的 exact readback GET | 释放前无 ACK，释放后 ACK |
+| 14 | 重复 INSERT 11 | ENGINE |
+| 20 | SELECT 20；阻塞该 worker 以形成既有队列 | ACK |
+| 31、32、33、34 | 四条各自 INSERT，作为一次实际 group 调用；阻塞最后 nonce 34 的原 HEAD PUT | 四个原 ACK 均晚于释放 |
+| 39 | SELECT 999；上述四条占满普通队列时的一次额外请求 | 原 BACKPRESSURE |
+| 41 | INSERT 41；fresh GET 转发前 S3 blackhole | UNKNOWN |
+| 51 | INSERT 51；持久接受后的 HTTP 原响应丢失 | UNKNOWN |
+
+固定 **13 个原 SQL 身份**，预期 9 ACK、1 ENGINE、1 BACKPRESSURE、2 UNKNOWN。
+不能为了等待队列状态额外发送 SQL、重放原请求或悄悄增加诊断轮询。若固定请求
+没有形成要求的队列/组，合同失败并保留该次原件。HTTP/S3 gate 必须匹配原请求
+serial、对象 key 和原条件；对应 returned inclusive 纳秒差分至少覆盖 relay 实际
+hold 区间，原响应 ledger 单独证明 ACK 在 gate release 之后。
+
+原进程结束后杀死全部服务、删除所有本地 cache、用同一 binary 与新 worker 身份
+重启；status、takeover、activate 后逐一 lookup 全部 13 个原身份。14、39、41
+执行 cancel 并确认 lookup；最终应为 **10 committed、3 cancelled**。每轮精确
+**37 次业务 POST**：13 SQL + 2 create/activate + 3 resume + 13 lookup +
+3 cancel + 3 confirm lookup。复用 SDK helper 的隐含请求也必须进入原账本，不能
+在 oracle 中从分母删除。第一次进程预期 single_execute 8 次、group_attempt 1 次；
+四个组成员不重复计成四个 root，入队拒绝不产生 root。重启后的 lookup/control
+不会启动本版写入 root，因此 fresh_restart 与 after_settlement 均保持零 root。
+
+固定 16 个诊断边界，每个依次执行一次 invocation GET 和一次 lifecycle GET：
+`seed_end`、`head_held`、`head_end`、`put_held`、`put_end`、`readback_held`、
+`readback_end`、`sql_error_end`、`queue_held`、`group_head_held`、`group_end`、
+`s3_error_end`、`response_loss_end`、`before_crash`、`fresh_restart`、
+`after_settlement`。合计 **32 GET**；每次至多 65536 bytes、2 秒 timeout，
+不改变上述业务 POST 分母。每个端点原 body 至多 1MiB，两端点共 2MiB；
+合并诊断 ledger 至多 64KiB。活动 root 的阶段不导出半成品；held 快照验证 active，
+阶段延迟用之后已返回快照差分核对。
+
+| 资源或期限 | v1 硬上限 |
+| --- | --- |
+| 全轮 wall time | 600 秒 |
+| 单个 SDK probe command | 35 秒 |
+| 单个 gate / 启动每 worker / shutdown / kill wait | 10 / 20 / 15 / 10 秒 |
+| S3 attempts / 原 ledger rows / 原 ledger bytes | 5000 / 20000 / 128MiB |
+| 事件 rows / bytes | 10000 / 16MiB |
+| SDK 硬保护 POST 数 | 256；实际合同仍必须精确 37 |
+| 单个 HTTP 或 S3 body | 4MiB |
+| 每个 child log | 1MiB |
+| 全轮 evidence / backend | 1GiB / 256MiB |
+| 启动空闲 / 运行中保留空闲 | 4GiB / 2GiB |
+
+这些是独立小型故障合同的预算，不是对原 26GiB 启动矩阵的降级。panic、计数器
+溢出与 censored 前缀使用确定性单位验证，不伪造进程被杀后的实际诊断。原 native、
+HTTP/S3 条件冲突、回读损坏和 CBU 合同仍按受影响范围复测；本轮固定故障序列
+只对列出的场景提供新增实际阶段归因。
+
 ## 8. 性能解释与后续决策
 
 开/关对照测量的是同一候选中启用采集的增量成本，不自动证明关闭后的新 binary
