@@ -8,16 +8,17 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: resource-recovery-${{ github.workflow }}-${{ github.ref }}
-  # Preserve the complete original run when a reviewed fix is pushed.
-  cancel-in-progress: false
-
 jobs:
   actual:
     name: Actual ${{ matrix.profile }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.minutes }}
+    concurrency:
+      # The full default profile retains the original workflow group, so an
+      # already-running pre-change default run also completes unaltered.
+      # Other fixed profiles need not wait behind its three-hour actual budget.
+      group: ${{ matrix.profile == 'capacity-default-quota-v1' && format('resource-recovery-{0}-{1}', github.workflow, github.ref) || format('resource-recovery-{0}-{1}-{2}', github.workflow, github.ref, matrix.profile) }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:

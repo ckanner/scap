@@ -29,6 +29,11 @@
 GitHub独立workflow自动对PR/main生成四个job，10GiB不由manual dispatch或路径过滤关闭。
 若平台普通runner无法提供64GiB，job保留NOT_RUN原件；需要合格runner后重跑。
 
+并发排队按 profile 分开，运行中的原件不因新提交取消。默认 10 GiB 保留最初 workflow
+的 concurrency group，使改排队策略之前已运行的原实验也能完整结束；三个独立较短
+profile 可以先验证夹具修复，不等待默认 profile 的最长三小时实际预算。每个候选仍
+包含全部四个 profile，规模、时限、门槛和 fail-fast=false 均不变。
+
 ## 执行
 
 使用固定Rust1.90.0、Node22.16.0、SeaweedFS4.51、正式release构建，
