@@ -765,6 +765,7 @@ fn execution_graph_budget_is_explicit_and_does_not_reinterpret_wire_or_database_
         .service
         .options;
     assert_eq!(baseline.result_memory_bytes, 128 * 1024 * 1024);
+    assert!(!baseline.invocation_object_read_reuse);
     let minimum = std::mem::size_of::<scap_sql::TransactionResult>() as u64;
     for bytes in [minimum, 1024, 256 * 1024 * 1024, u64::MAX] {
         let mut value = base.clone();
@@ -775,6 +776,7 @@ fn execution_graph_budget_is_explicit_and_does_not_reinterpret_wire_or_database_
             .service
             .options;
         assert_eq!(options.result_memory_bytes, bytes);
+        assert!(!options.invocation_object_read_reuse);
         assert_eq!(options.sql, baseline.sql);
         assert_eq!(options.quota, baseline.quota);
         assert_eq!(options.retention, baseline.retention);
@@ -797,6 +799,51 @@ fn execution_graph_budget_is_explicit_and_does_not_reinterpret_wire_or_database_
         let mut input = base.clone();
         input["execution"] = value;
         assert!(Config::parse(input.to_string().as_bytes()).is_err());
+    }
+}
+
+#[test]
+fn invocation_object_read_reuse_is_only_an_explicit_boolean_and_keeps_original_budgets() {
+    let directory = tempfile::tempdir().unwrap();
+    let base = sample_config(directory.path());
+    let baseline = parsed(base.clone())
+        .prepare_with(&environment)
+        .unwrap()
+        .service
+        .options;
+    for enabled in [false, true] {
+        let mut value = base.clone();
+        value["execution"] = json!({"result_memory_bytes": baseline.result_memory_bytes, "invocation_object_read_reuse": enabled});
+        let mut expected = baseline.clone();
+        expected.invocation_object_read_reuse = enabled;
+        assert_eq!(
+            parsed(value)
+                .prepare_with(&environment)
+                .unwrap()
+                .service
+                .options,
+            expected
+        );
+    }
+    for invalid in [
+        json!(null),
+        json!(0),
+        json!(1),
+        json!("true"),
+        json!({"entries":32,"bytes":262144}),
+    ] {
+        let mut value = base.clone();
+        value["execution"] = json!({"result_memory_bytes": baseline.result_memory_bytes, "invocation_object_read_reuse": invalid});
+        assert!(Config::parse(value.to_string().as_bytes()).is_err());
+    }
+    for extra in [
+        "invocation_object_read_reuse_entries",
+        "invocation_object_read_reuse_bytes",
+    ] {
+        let mut value = base.clone();
+        value["execution"] = json!({"result_memory_bytes": baseline.result_memory_bytes, "invocation_object_read_reuse": true});
+        value["execution"][extra] = json!(32);
+        assert!(Config::parse(value.to_string().as_bytes()).is_err());
     }
 }
 

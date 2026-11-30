@@ -222,6 +222,8 @@ impl CatalogueAdmission {
 #[serde(deny_unknown_fields)]
 pub struct ExecutionConfig {
     pub result_memory_bytes: u64,
+    #[serde(default)]
+    pub invocation_object_read_reuse: bool,
 }
 
 #[derive(Deserialize)]
@@ -327,6 +329,7 @@ impl Config {
         let mut options = scap_object::Options::default();
         if let Some(execution) = self.execution {
             options.result_memory_bytes = execution.result_memory_bytes;
+            options.invocation_object_read_reuse = execution.invocation_object_read_reuse;
         }
         if let Some(recovery) = self.owner_recovery {
             options.owner_recovery_gets = recovery.payload_gets;

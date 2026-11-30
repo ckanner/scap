@@ -58,6 +58,8 @@
     "crates/scap-object/src/invocation_observation_tests.rs",
     "crates/scap-object/src/manifest_publication_tests.rs",
     "crates/scap-object/src/object_context_tests.rs",
+    "crates/scap-object/src/object_context_reuse_tests.rs",
+    "crates/scap-object/src/object_read_reuse_tests.rs",
     "crates/scap-object/src/object_frame_tests.rs",
     "crates/scap-object/src/options_tests.rs",
     "crates/scap-object/src/owner_format_tests.rs",

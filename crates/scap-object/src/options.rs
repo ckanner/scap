@@ -29,6 +29,9 @@ pub struct Options {
     /// Per-operation typed Rust result graph, separate from wire bytes and
     /// SQLite's page cache. Includes container capacities and growth overlap.
     pub result_memory_bytes: u64,
+    /// Optional same-Execute immutable raw read reuse. Fixed 32 entries and
+    /// 256 KiB including metadata; never a cross-call cache or authority lease.
+    pub invocation_object_read_reuse: bool,
     pub max_vm_steps: u32,
     pub operation_timeout: Duration,
     pub recovery_timeout: Duration,
@@ -62,6 +65,7 @@ impl Default for Options {
             max_changed_pages: 64 * 1024 * 1024 / PAGE_SIZE as u32,
             cache_bytes: 64 * 1024 * 1024,
             result_memory_bytes: scap_sql::DEFAULT_RESULT_MEMORY_BYTES,
+            invocation_object_read_reuse: false,
             max_vm_steps: 100_000_000,
             operation_timeout: Duration::from_secs(30),
             recovery_timeout: Duration::from_secs(1800),

@@ -16,7 +16,7 @@ jobs:
   runtime:
     name: Actual ${{ matrix.contract }} ${{ matrix.profile }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (matrix.contract == 'equal-seed-load' || matrix.contract == 'group-width-load' || (matrix.contract == 'invocation-stages' && matrix.profile == 'matrix-v1')) && 150 || 60 }}
+    timeout-minutes: ${{ (matrix.contract == 'equal-seed-load' || matrix.contract == 'group-width-load' || ((matrix.contract == 'invocation-stages' || matrix.contract == 'invocation-object-read-reuse') && matrix.profile == 'matrix-v1')) && 150 || 60 }}
     strategy:
       fail-fast: false
       matrix:
@@ -31,6 +31,10 @@ jobs:
           - contract: invocation-stages
             profile: matrix-v1
           - contract: invocation-stages
+            profile: fault-v1
+          - contract: invocation-object-read-reuse
+            profile: matrix-v1
+          - contract: invocation-object-read-reuse
             profile: fault-v1
           - contract: read-pool
           - contract: object-dynamic-fleet-runtime
@@ -82,13 +86,13 @@ jobs:
       - name: Observe the complete fixed actual contract
         run: |
           case "$SCAP_CONTRACT" in
-            invocation-stages)
+            invocation-stages|invocation-object-read-reuse)
               case "$SCAP_PROFILE" in
                 matrix-v1) entry=run ;;
                 fault-v1) entry=fault_run ;;
                 *) exit 2 ;;
               esac
-              python3 -B "experiments/invocation-stages/$entry.py" \
+              python3 -B "experiments/$SCAP_CONTRACT/$entry.py" \
                 --binary "$RUNNER_TEMP/scap-next-release/release/scapd" \
                 --build-record "$RUNNER_TEMP/scap-next-evidence/build/build.json" \
                 --weed "$RUNNER_TEMP/scap-next-tools/weed" --node "$(command -v node)" \
@@ -148,13 +152,13 @@ jobs:
           esac
       - name: Independently audit original bytes and all negative controls
         run: |
-          if [ "$SCAP_CONTRACT" = invocation-stages ]; then
+          if [ "$SCAP_CONTRACT" = invocation-stages ] || [ "$SCAP_CONTRACT" = invocation-object-read-reuse ]; then
             case "$SCAP_PROFILE" in
               matrix-v1) entry=controls ;;
               fault-v1) entry=fault_controls ;;
               *) exit 2 ;;
             esac
-            python3 -B "experiments/invocation-stages/$entry.py" \
+            python3 -B "experiments/$SCAP_CONTRACT/$entry.py" \
               "$RUNNER_TEMP/scap-next-evidence/run" \
               > "$RUNNER_TEMP/scap-next-evidence/audit-and-controls.json"
           elif [ "$SCAP_CONTRACT" = equal-seed-load ] || [ "$SCAP_CONTRACT" = group-width-load ]; then

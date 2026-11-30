@@ -232,7 +232,13 @@ fn publish_gate_consumes_the_admitted_context_request_etag_and_deadline() {
     let until = Instant::now() + Duration::from_secs(5);
     let request = identity(1);
     let Admission::Fresh(context) = database
-        .admit(7, &request, &sql("SELECT 1"), until)
+        .admit(
+            7,
+            &request,
+            &sql("SELECT 1"),
+            until,
+            &ReuseScope::new(false),
+        )
         .unwrap()
     else {
         panic!("fresh request must have a frozen attempt");
@@ -292,7 +298,13 @@ fn a_stale_admitted_attempt_keeps_its_original_cas_and_never_replays() {
     let until = Instant::now() + Duration::from_secs(5);
     let request = identity(1);
     let Admission::Fresh(context) = database
-        .admit(7, &request, &sql("SELECT 1"), until)
+        .admit(
+            7,
+            &request,
+            &sql("SELECT 1"),
+            until,
+            &ReuseScope::new(false),
+        )
         .unwrap()
     else {
         panic!("fresh request must have a frozen attempt");

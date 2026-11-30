@@ -6,11 +6,12 @@ use crate::format::{
     decode_head, digest, encode_object, head_key, object_key, CopyPlan, Envelope, Head, Payload,
     Scope, ValidatedFrame, INITIAL_STORAGE_GENERATION, MAX_HEAD_BYTES, MAX_OBJECT_BYTES,
 };
+use crate::object_read_reuse::{ReadReuse, ReuseScope};
 use crate::{Database, Error, Snapshot};
 use scap_object_store::{Condition, Objects, StoreError};
 use sha2::{Digest, Sha256};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Instant;
 
 const MAX_CONTEXTS: usize = 64;
@@ -18,6 +19,7 @@ const MAX_CONTEXTS: usize = 64;
 #[derive(Default)]
 pub(super) struct Knowledge {
     slots: Mutex<Vec<Slot>>,
+    reuse_epoch: AtomicU64,
 }
 struct Slot {
     generation: u64,
@@ -38,6 +40,19 @@ fn head_fingerprint(head: &Head) -> [u8; 32] {
 }
 
 impl Knowledge {
+    pub(super) fn invalidate_reuse(&self) -> u64 {
+        self.reuse_epoch
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |epoch| {
+                Some(epoch.saturating_add(1))
+            })
+            .expect("epoch update always accepts")
+            .saturating_add(1)
+    }
+
+    pub(super) fn reuse_epoch(&self) -> u64 {
+        self.reuse_epoch.load(Ordering::Acquire)
+    }
+
     fn acquire(&self, generation: u64) -> bool {
         let mut slots = self.slots.lock().expect("private lineage knowledge");
         if slots.iter().map(|slot| slot.references).sum::<usize>() >= MAX_CONTEXTS {
@@ -97,6 +112,7 @@ pub(super) struct ObjectContext {
     knowledge: Arc<Knowledge>,
     failed: AtomicBool,
     deadline: OnceLock<Instant>,
+    reuse: Weak<ReadReuse>,
 }
 
 impl ObjectContext {
@@ -193,7 +209,29 @@ impl ObjectContext {
             knowledge: database.knowledge.clone(),
             failed: AtomicBool::new(false),
             deadline: OnceLock::new(),
+            reuse: Weak::new(),
         })
+    }
+
+    pub(super) fn with_reuse(mut self, scope: &ReuseScope) -> Self {
+        self.reuse = scope.bind();
+        self
+    }
+
+    pub(super) fn close_reuse(&self) {
+        if let Some(reuse) = self.reuse.upgrade() {
+            reuse.close();
+        }
+    }
+
+    fn reuse(&self) -> Option<Arc<ReadReuse>> {
+        let reuse = self.reuse.upgrade()?;
+        let healthy = !self.failed.load(Ordering::Acquire)
+            && !self.quarantined.load(Ordering::Acquire)
+            && !self.knowledge.blocked(Some(self.storage_generation));
+        reuse
+            .eligible(self.knowledge.reuse_epoch(), healthy)
+            .then_some(reuse)
     }
 
     pub(super) fn matches(&self, head: &Head) -> bool {
@@ -205,6 +243,7 @@ impl ObjectContext {
     fn check(&self, deadline: Instant) -> Result<Instant, Error> {
         let deadline = deadline.min(*self.deadline.get_or_init(|| deadline));
         if self.failed.load(Ordering::Acquire) || Instant::now() >= deadline {
+            self.close_reuse();
             return Err(Error::Unknown);
         }
         Ok(deadline)
@@ -212,17 +251,20 @@ impl ObjectContext {
 
     pub(super) fn healthy(&self) -> Result<(), Error> {
         if self.failed.load(Ordering::Acquire) {
+            self.close_reuse();
             return Err(Error::Unknown);
         }
         if self.quarantined.load(Ordering::Acquire)
             || self.knowledge.blocked(Some(self.storage_generation))
         {
+            self.close_reuse();
             return Err(Error::Corrupt);
         }
         Ok(())
     }
 
     pub(super) fn observe(&self, error: Error) -> Error {
+        self.close_reuse();
         if self.failed.swap(true, Ordering::AcqRel) {
             error
         } else {
@@ -231,6 +273,7 @@ impl ObjectContext {
     }
 
     fn physical(&self, error: Error, deadline: Instant) -> Error {
+        self.close_reuse();
         if self.failed.swap(true, Ordering::AcqRel) {
             return error;
         }
@@ -239,6 +282,7 @@ impl ObjectContext {
             return error;
         }
         // No recursive failure classification, fresh authorization or Snapshot output.
+        self.knowledge.invalidate_reuse();
         let Ok(stored) = scap_observe::measure(scap_observe::Stage::ObjectRead, || {
             self.objects
                 .get(&head_key(&self.scope), MAX_HEAD_BYTES, deadline)
@@ -281,6 +325,7 @@ impl ObjectContext {
     }
 
     fn source_error(&self, error: StoreError, deadline: Instant) -> Error {
+        self.close_reuse();
         if matches!(
             error,
             StoreError::Missing | StoreError::Corrupt | StoreError::Limit
@@ -301,6 +346,11 @@ impl ObjectContext {
     ) -> Result<T, Error> {
         let deadline = self.check(deadline)?;
         let key = object_key(&self.scope, self.storage_generation, hash);
+        if let Some(reuse) = self.reuse() {
+            if let Some(bytes) = reuse.cached(hash) {
+                return self.consume(&key, bytes.as_slice(), hash, callback);
+            }
+        }
         let stored = scap_observe::measure(scap_observe::Stage::ObjectRead, || {
             self.objects.get(&key, MAX_OBJECT_BYTES, deadline)
         })
@@ -308,11 +358,28 @@ impl ObjectContext {
         if stored.bytes.len() > MAX_OBJECT_BYTES || digest(&stored.bytes) != hash {
             return Err(self.physical(Error::Format(crate::format::FormatError::Corrupt), deadline));
         }
-        // Hash-valid malformed structure/type/Scope is a content-semantic fault.
-        let frame = ValidatedFrame::parse(&stored.bytes, &self.scope, hash)
+        let result = self.consume(&key, &stored.bytes, hash, callback);
+        if result.is_ok() {
+            if let Some(reuse) = self.reuse() {
+                reuse.remember(hash, &stored.bytes);
+            }
+        }
+        result
+    }
+
+    fn consume<T>(
+        &self,
+        key: &str,
+        bytes: &[u8],
+        hash: &str,
+        callback: impl FnOnce(&str, ValidatedFrame<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        // Both real reads and hits retain the original frame/decode boundary.
+        let frame = ValidatedFrame::parse(bytes, &self.scope, hash)
             .map_err(|error| self.observe(Error::Format(error)))?;
-        callback(&key, frame).inspect_err(|_| {
+        callback(key, frame).inspect_err(|_| {
             self.failed.store(true, Ordering::Release);
+            self.close_reuse();
         })
     }
 
@@ -330,6 +397,7 @@ impl ObjectContext {
             Ok(_) | Err(StoreError::Conflict) => {}
             Err(error) => {
                 self.failed.store(true, Ordering::Release);
+                self.close_reuse();
                 return Err(Error::Store(error));
             }
         }
@@ -390,3 +458,7 @@ impl DataObjects for ObjectContext {
 #[cfg(test)]
 #[path = "head_fingerprint_tests.rs"]
 mod fingerprint_tests;
+
+#[cfg(test)]
+#[path = "object_context_reuse_tests.rs"]
+mod reuse_tests;

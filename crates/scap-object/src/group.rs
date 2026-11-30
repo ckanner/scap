@@ -156,6 +156,7 @@ impl Database {
         requests: &[GroupRequest<'_>],
         limits: GroupLimits,
         deadline: Instant,
+        reuse: &crate::object_read_reuse::ReuseScope,
     ) -> Result<Option<GroupContext>, Error> {
         scap_observe::measure(scap_observe::Stage::Admission, || {
             if requests.len() < 2 || requests.len() > limits.max_members {
@@ -181,10 +182,10 @@ impl Database {
                 }
                 remaining -= bytes;
             }
-            let base = self.read_head(deadline)?;
+            let base = self.read_head_for(deadline, Some(reuse))?;
             Self::authorize(&base.head, principal, true, true, false)?;
             Self::no_pending_owner(&base.head)?;
-            let objects = ObjectContext::from_snapshot(self, &base, deadline)?;
+            let objects = ObjectContext::from_snapshot(self, &base, deadline)?.with_reuse(reuse);
             for member in requests {
                 match self.resolve(&objects, &base.head, member.identity, deadline) {
                     Ok(Resolution::Unknown) => {}
@@ -367,11 +368,14 @@ impl Session {
         deadline: Instant,
     ) -> Result<GroupExecution, Error> {
         limits.validate()?;
+        let reuse = crate::object_read_reuse::ReuseScope::new(
+            self.database.options.invocation_object_read_reuse,
+        );
         let limits = limits.effective(&self.database.options);
         let deadline = self.database.options.deadline(deadline, false);
         let Some(context) = self
             .database
-            .group_context(principal, requests, limits, deadline)?
+            .group_context(principal, requests, limits, deadline, &reuse)?
         else {
             return Ok(GroupExecution::Fallback);
         };
