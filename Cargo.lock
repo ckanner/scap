@@ -1459,6 +1459,7 @@ version = "0.1.0"
 dependencies = [
  "scap-object-sqlite",
  "scap-object-store",
+ "scap-observe",
  "scap-sql",
  "serde",
  "serde_json",
@@ -1472,6 +1473,7 @@ version = "0.1.0"
 dependencies = [
  "libsql-sys",
  "rustix 0.38.44",
+ "scap-observe",
  "scap-sql",
  "tempfile",
 ]
@@ -1492,6 +1494,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "scap-observe"
+version = "0.1.0"
+
+[[package]]
 name = "scap-service"
 version = "0.1.0"
 dependencies = [
@@ -1505,6 +1511,7 @@ dependencies = [
  "scap-object",
  "scap-object-sqlite",
  "scap-object-store",
+ "scap-observe",
  "scap-sql",
  "serde",
  "serde_json",

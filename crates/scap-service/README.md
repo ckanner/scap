@@ -111,6 +111,15 @@ intake lane 的匿名累计驻留分布，不包含请求或数据库标签，�
 不能把相互重叠的时间相加解释为SQL执行耗时。配置、分布桶、缺失观测与实验解释见
 [生命周期诊断合同](../../docs/architecture/admission-lifecycle-diagnostics.md)。
 
+在同一配置内显式增加 `"invocation_stages": true`，可以另外启用
+`GET /diagnostics/invocation`；缺省为 false。两个端点共用上述独立凭证、唯一导出
+额度和 64 KiB 响应上限，原 lifecycle v1 格式不变。新端点只读固定进程内累计状态，
+不访问 S3，按普通 Execute 与一次 group attempt 分开记录 20 个固定阶段。
+所有纳秒与计数以十进制字符串返回；inclusive 区间互相重叠，只有 exclusive
+能相加。active、incomplete、censored 或 `valid=false` 必须保留，不能当成完整
+性能样本。SQLite commit 内含同步远端提交，不能把整个 commit 再加上对象 I/O。
+固定边界、错误与资源语义见[阶段观测合同](../../docs/architecture/invocation-stage-observation.md)。
+
 可选 `owner_recovery` 仅限制每次 `owner_resume` 的 payload GET 数和累计返回体预算；默认值
 如上，可降低或设零禁用该类恢复，不能提高到默认上限以上。它不改变持久 quota、保留
 结果、普通查询或目录 RecoveryJob 的预算。HEAD/owner 控制元数据另有每调用 8 次 I/O

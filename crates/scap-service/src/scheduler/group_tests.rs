@@ -353,7 +353,7 @@ fn consumed_prefix_refunds_only_itself_and_suffix_precedes_new_arrivals_without_
 
 #[test]
 fn lifecycle_only_attributes_the_trusted_prefix_and_keeps_the_suffix_original_queue_time() {
-    let registry = Arc::new(crate::lifecycle::Registry::new());
+    let registry = Arc::new(crate::lifecycle::Registry::new().with_invocation_stages(true));
     let intake = diagnostic_intake(&registry);
     let (jobs, mut replies): (Vec<_>, Vec<_>) =
         (1..=3).map(|number| traced_job(number, &intake)).unzip();
@@ -388,6 +388,11 @@ fn lifecycle_only_attributes_the_trusted_prefix_and_keeps_the_suffix_original_qu
         2 * prefix.groups.duration.total_us.0
     );
     assert_eq!(queued(&shared), vec![3]);
+    let invocation = registry.invocation_snapshot().unwrap();
+    assert!(invocation.valid);
+    assert_eq!(invocation.cohorts[0].started, 0);
+    assert_eq!(invocation.cohorts[1].started, 1);
+    assert_eq!(invocation.cohorts[1].returned, 1);
     let Work::Single(suffix) = take(&shared, None) else {
         panic!("the suffix must remain unstarted")
     };
@@ -418,6 +423,12 @@ fn lifecycle_only_attributes_the_trusted_prefix_and_keeps_the_suffix_original_qu
         3
     );
     assert_eq!(final_state.groups.attempts.0, 1);
+    let invocation = registry.invocation_snapshot().unwrap();
+    assert!(invocation.valid);
+    assert_eq!(invocation.cohorts[0].started, 1);
+    assert_eq!(invocation.cohorts[0].returned, 1);
+    assert_eq!(invocation.cohorts[1].started, 1);
+    assert_eq!(intake.available_permits(), 8);
 }
 
 #[test]
@@ -465,11 +476,106 @@ impl Worker for Legacy {
 }
 
 #[test]
+fn single_invocation_observes_original_error_or_unwind_without_releasing_the_job() {
+    struct Observed(u8);
+    impl Worker for Observed {
+        fn execute(&mut self, _: &Principal, _: Call, _: Instant) -> Result<Value, Failure> {
+            scap_observe::measure(scap_observe::Stage::NativeSql, || match self.0 {
+                0 => Ok(json!("original value")),
+                1 => Err(Failure::new("ENGINE")),
+                _ => panic!("original worker unwind"),
+            })
+        }
+    }
+    for mode in 0..3 {
+        let registry = Arc::new(crate::lifecycle::Registry::new().with_invocation_stages(true));
+        let intake = diagnostic_intake(&registry);
+        let (mut job, receiver) = traced_job(1, &intake);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            perform(&mut Observed(mode), &mut job)
+        }));
+        match mode {
+            0 => assert_eq!(result.unwrap().unwrap().unwrap(), json!("original value")),
+            1 => assert_eq!(result.unwrap().unwrap().unwrap_err().code, "ENGINE"),
+            _ => assert!(result.is_err()),
+        }
+        let snapshot = registry.invocation_snapshot().unwrap();
+        assert!(snapshot.valid);
+        let cohort = snapshot.cohorts[0];
+        assert_eq!(cohort.started, 1);
+        assert_eq!(cohort.active, 0);
+        assert_eq!(cohort.returned, u64::from(mode < 2));
+        assert_eq!(cohort.incomplete, u64::from(mode == 2));
+        assert_eq!(
+            cohort
+                .stages
+                .iter()
+                .map(|stage| stage.exclusive_ns)
+                .sum::<u64>(),
+            cohort.observed_ns
+        );
+        let sql = cohort
+            .stages
+            .iter()
+            .find(|stage| stage.stage == scap_observe::Stage::NativeSql)
+            .unwrap();
+        assert_eq!(sql.calls, 1);
+        assert_eq!(sql.returned, u64::from(mode < 2));
+        assert_eq!(sql.censored, u64::from(mode == 2));
+        assert_eq!(snapshot.cohorts[1].started, 0);
+        // Closing the observation owns no authority over the original request lease.
+        assert_eq!(intake.available_permits(), 7);
+        drop((job, receiver));
+        assert_eq!(intake.available_permits(), 8);
+    }
+}
+
+#[test]
+fn invocation_excludes_unstarted_jobs_queries_controls_and_untraced_embedded_calls() {
+    for mode in 0..5 {
+        let registry = Arc::new(crate::lifecycle::Registry::new().with_invocation_stages(true));
+        let intake = diagnostic_intake(&registry);
+        let (mut job, receiver) = if mode == 4 {
+            job(1)
+        } else {
+            traced_job(1, &intake)
+        };
+        let mut receiver = Some(receiver);
+        match mode {
+            0 => drop(receiver.take()),
+            1 => job.deadline = Instant::now(),
+            2 => job.call.action = Action::Query { statements: vec![] },
+            3 => {
+                job.call.action = Action::Status {
+                    expected_worker_instance: None,
+                }
+            }
+            _ => {}
+        }
+        let count = Arc::new(AtomicUsize::new(0));
+        let result = perform(&mut Legacy(count.clone()), &mut job);
+        if mode == 0 {
+            assert!(result.is_none());
+        } else if mode == 1 {
+            assert_eq!(result.unwrap().unwrap_err().code, "DEADLINE");
+        } else {
+            assert!(result.unwrap().is_ok());
+        }
+        assert_eq!(count.load(Ordering::SeqCst), usize::from(mode >= 2));
+        let snapshot = registry.invocation_snapshot().unwrap();
+        assert!(snapshot.valid);
+        assert!(snapshot.cohorts.iter().all(|cohort| cohort.started == 0));
+        drop((job, receiver));
+        assert_eq!(intake.available_permits(), 8);
+    }
+}
+
+#[test]
 fn legacy_decline_runs_only_the_original_head_and_preserves_unstarted_jobs() {
     for diagnostics in [false, true] {
         let count = Arc::new(AtomicUsize::new(0));
         for ended in 0..3 {
-            let registry = Arc::new(crate::lifecycle::Registry::new());
+            let registry = Arc::new(crate::lifecycle::Registry::new().with_invocation_stages(true));
             let intake = diagnostic_intake(&registry);
             let (first, first_reply) = if diagnostics {
                 traced_job(1, &intake)
@@ -504,6 +610,18 @@ fn legacy_decline_runs_only_the_original_head_and_preserves_unstarted_jobs() {
             assert_eq!(lock(&shared.state).usage.all.total, 1);
             let snapshot = registry.snapshot();
             assert!(snapshot.valid);
+            let invocation = registry.invocation_snapshot().unwrap();
+            assert!(invocation.valid);
+            assert_eq!(invocation.cohorts[1].started, u64::from(diagnostics));
+            assert_eq!(invocation.cohorts[1].returned, u64::from(diagnostics));
+            assert_eq!(
+                invocation.cohorts[0].started,
+                u64::from(diagnostics && ended == 0)
+            );
+            assert_eq!(
+                invocation.cohorts[0].returned,
+                u64::from(diagnostics && ended == 0)
+            );
             if diagnostics {
                 assert_eq!(
                     (snapshot.groups.attempts.0, snapshot.groups.declined.0),
@@ -595,7 +713,7 @@ fn panic_releases_group_credits_and_leases_only_after_worker_native_cleanup() {
         tests::{small_pool, usage},
         BASE_BYTES,
     };
-    let registry = Arc::new(crate::lifecycle::Registry::new());
+    let registry = Arc::new(crate::lifecycle::Registry::new().with_invocation_stages(true));
     let intake = Arc::new(
         Intake::new(
             Class::Data,
@@ -668,6 +786,13 @@ fn panic_releases_group_credits_and_leases_only_after_worker_native_cleanup() {
     assert_eq!(intake.available_permits(), 0);
     assert_eq!(usage(&pool).0, 2 * BASE_BYTES);
     let during_cleanup = registry.snapshot();
+    let invocation = registry.invocation_snapshot().unwrap();
+    assert!(invocation.valid);
+    assert_eq!(invocation.cohorts[1].started, 1);
+    assert_eq!(invocation.cohorts[1].incomplete, 1);
+    assert_eq!(invocation.cohorts[1].returned, 0);
+    assert_eq!(invocation.cohorts[1].active, 0);
+    assert_eq!(invocation.cohorts[0].started, 0);
     release.send(()).unwrap();
     assert!(child.join().is_err());
     assert_eq!(lock(&shared.state).usage.all.total, 0);

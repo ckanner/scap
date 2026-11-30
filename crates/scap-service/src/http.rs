@@ -94,6 +94,7 @@ pub fn router(state: Arc<HttpState>) -> Result<Router, Failure> {
     Ok(Router::new()
         .route("/healthz", get(health))
         .route("/diagnostics/lifecycle", get(lifecycle))
+        .route("/diagnostics/invocation", get(invocation))
         .route("/v1", post(call))
         .route("/v1/catalogue", post(catalogue_call))
         .route("/v1/discovery", post(discovery::call))
@@ -114,6 +115,20 @@ async fn lifecycle(State(state): State<Arc<HttpState>>, request: Request) -> Res
         None => return failure(Failure::new("NOT_FOUND")),
     };
     match diagnostics.export(single(request.headers(), "authorization")) {
+        Ok(export) => reserved(
+            ([("content-type", "application/json")], export.bytes).into_response(),
+            export.permit,
+        ),
+        Err(error) => failure(error),
+    }
+}
+
+async fn invocation(State(state): State<Arc<HttpState>>, request: Request) -> Response {
+    let diagnostics = match &state.lifecycle_diagnostics {
+        Some(diagnostics) => diagnostics,
+        None => return failure(Failure::new("NOT_FOUND")),
+    };
+    match diagnostics.export_invocation(single(request.headers(), "authorization")) {
         Ok(export) => reserved(
             ([("content-type", "application/json")], export.bytes).into_response(),
             export.permit,

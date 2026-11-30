@@ -276,3 +276,114 @@ fn exported_body_frame_clone_and_nonempty_slice_hold_the_only_response_credit() 
         .is_ok());
     });
 }
+
+fn invocation_request(token: char) -> Request {
+    let mut request = diagnostic_request(token);
+    *request.uri_mut() = "/diagnostics/invocation".parse().unwrap();
+    request
+}
+
+#[test]
+fn invocation_export_is_explicitly_enabled_and_uses_independent_strict_authentication() {
+    runtime().block_on(async {
+        for configured in [false, true] {
+            let mut state = state();
+            if configured {
+                Arc::get_mut(&mut state).unwrap().lifecycle_diagnostics =
+                    Some(Arc::new(Diagnostics::new(&profile()).unwrap()));
+            }
+            let response = router(state)
+                .unwrap()
+                .oneshot(invocation_request('d'))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        }
+        let mut state = state();
+        Arc::get_mut(&mut state).unwrap().lifecycle_diagnostics = Some(Arc::new(
+            Diagnostics::new(&crate::lifecycle_export::tests::invocation_profile()).unwrap(),
+        ));
+        let app = router(state.clone()).unwrap();
+        let mut duplicate = invocation_request('d');
+        duplicate.headers_mut().append(
+            "authorization",
+            format!("Bearer {}", "d".repeat(32)).parse().unwrap(),
+        );
+        for input in [
+            invocation_request('a'),
+            Request::builder()
+                .uri("/diagnostics/invocation")
+                .body(Body::empty())
+                .unwrap(),
+            duplicate,
+        ] {
+            assert_eq!(
+                app.clone().oneshot(input).await.unwrap().status(),
+                StatusCode::FORBIDDEN
+            );
+        }
+        let response = app.oneshot(invocation_request('d')).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "application/json");
+        let value = decoded(response).await;
+        assert_eq!(value["valid"], true);
+        assert_eq!(value["cohorts"][0]["started"], "0");
+        assert_eq!(value["cohorts"][1]["started"], "0");
+        assert_eq!(state.intake.available_permits(), 1);
+    });
+}
+
+#[test]
+fn both_diagnostic_routes_share_the_last_response_owner_and_abandonment_refunds_the_credit() {
+    runtime().block_on(async {
+        let mut state = state();
+        Arc::get_mut(&mut state).unwrap().lifecycle_diagnostics = Some(Arc::new(
+            Diagnostics::new(&crate::lifecycle_export::tests::invocation_profile()).unwrap(),
+        ));
+        let app = router(state).unwrap();
+        let response = app.clone().oneshot(invocation_request('d')).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut body = response.into_body();
+        let bytes = poll_fn(|cx| Pin::new(&mut body).poll_frame(cx))
+            .await
+            .unwrap()
+            .unwrap()
+            .into_data()
+            .unwrap();
+        let clone = bytes.clone();
+        let slice = bytes.slice(1..2);
+        drop((body, bytes));
+        for input in [diagnostic_request('d'), invocation_request('d')] {
+            assert_eq!(
+                app.clone().oneshot(input).await.unwrap().status(),
+                StatusCode::TOO_MANY_REQUESTS
+            );
+        }
+        drop(clone);
+        assert_eq!(
+            app.clone()
+                .oneshot(diagnostic_request('d'))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        drop(slice);
+        let held = app.clone().oneshot(diagnostic_request('d')).await.unwrap();
+        assert_eq!(held.status(), StatusCode::OK);
+        assert_eq!(
+            app.clone()
+                .oneshot(invocation_request('d'))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        // A response abandoned before its first frame releases the same credit.
+        drop(held);
+        let response = app.oneshot(invocation_request('d')).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let value = decoded(response).await;
+        assert_eq!(value["valid"], true);
+    });
+}

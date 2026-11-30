@@ -157,78 +157,81 @@ impl Database {
         limits: GroupLimits,
         deadline: Instant,
     ) -> Result<Option<GroupContext>, Error> {
-        if requests.len() < 2 || requests.len() > limits.max_members {
-            return Ok(None);
-        }
-        let mut ids = BTreeSet::new();
-        let mut remaining = limits.max_input_bytes;
-        for member in requests {
-            let identity = member.identity;
-            if identity.principal != principal
-                || identity.epoch != requests[0].identity.epoch
-                || !ids.insert(identity.id)
-                || !request(identity.epoch, identity.id, principal, member.statements)
-                    .is_ok_and(|actual| actual == *identity)
+        scap_observe::measure(scap_observe::Stage::Admission, || {
+            if requests.len() < 2 || requests.len() > limits.max_members {
+                return Ok(None);
+            }
+            let mut ids = BTreeSet::new();
+            let mut remaining = limits.max_input_bytes;
+            for member in requests {
+                let identity = member.identity;
+                if identity.principal != principal
+                    || identity.epoch != requests[0].identity.epoch
+                    || !ids.insert(identity.id)
+                    || !request(identity.epoch, identity.id, principal, member.statements)
+                        .is_ok_and(|actual| actual == *identity)
+                {
+                    return Ok(None);
+                }
+                let Ok(bytes) = input_size(member.statements, remaining) else {
+                    return Ok(None);
+                };
+                if scap_sql::validate_statements(member.statements, self.options.sql).is_err() {
+                    return Ok(None);
+                }
+                remaining -= bytes;
+            }
+            let base = self.read_head(deadline)?;
+            Self::authorize(&base.head, principal, true, true, false)?;
+            Self::no_pending_owner(&base.head)?;
+            let objects = ObjectContext::from_snapshot(self, &base, deadline)?;
+            for member in requests {
+                match self.resolve(&objects, &base.head, member.identity, deadline) {
+                    Ok(Resolution::Unknown) => {}
+                    Ok(_) | Err(Error::RequestConflict) => return Ok(None),
+                    Err(error) => return Err(error),
+                }
+            }
+            self.writer(&base.head)?;
+            let count = requests.len() as u64;
+            if [
+                base.head.revision,
+                base.head.sequence,
+                base.head.head_serial,
+            ]
+            .iter()
+            .any(|value| value.checked_add(count).is_none())
             {
                 return Ok(None);
             }
-            let Ok(bytes) = input_size(member.statements, remaining) else {
-                return Ok(None);
-            };
-            if scap_sql::validate_statements(member.statements, self.options.sql).is_err() {
+            let mut reserved = base.head.clone();
+            reserved.revision += count;
+            reserved.head_serial += count;
+            if !crate::snapshot_format::cleanup_room(&reserved) {
                 return Ok(None);
             }
-            remaining -= bytes;
-        }
-        let base = self.read_head(deadline)?;
-        Self::authorize(&base.head, principal, true, true, false)?;
-        Self::no_pending_owner(&base.head)?;
-        let objects = ObjectContext::from_snapshot(self, &base, deadline)?;
-        for member in requests {
-            match self.resolve(&objects, &base.head, member.identity, deadline) {
-                Ok(Resolution::Unknown) => {}
-                Ok(_) | Err(Error::RequestConflict) => return Ok(None),
-                Err(error) => return Err(error),
+            let window = &base.head.windows[0];
+            // Preserve each member's ordinary MAX_RESULT_BYTES admission reserve.
+            // When the bounded group cannot guarantee that reserve, use the queue's
+            // ordinary head operation rather than execute a partially eligible group.
+            let reserve = limits.max_result_bytes + MAX_RESULT_BYTES as u64;
+            if window.count as usize + requests.len() > base.head.retention.max_entries as usize
+                || window.result_bytes
+                    > base.head.retention.max_result_bytes.saturating_sub(reserve)
+                || reserve > base.head.retention.max_result_bytes
+            {
+                return Ok(None);
             }
-        }
-        self.writer(&base.head)?;
-        let count = requests.len() as u64;
-        if [
-            base.head.revision,
-            base.head.sequence,
-            base.head.head_serial,
-        ]
-        .iter()
-        .any(|value| value.checked_add(count).is_none())
-        {
-            return Ok(None);
-        }
-        let mut reserved = base.head.clone();
-        reserved.revision += count;
-        reserved.head_serial += count;
-        if !crate::snapshot_format::cleanup_room(&reserved) {
-            return Ok(None);
-        }
-        let window = &base.head.windows[0];
-        // Preserve each member's ordinary MAX_RESULT_BYTES admission reserve.
-        // When the bounded group cannot guarantee that reserve, use the queue's
-        // ordinary head operation rather than execute a partially eligible group.
-        let reserve = limits.max_result_bytes + MAX_RESULT_BYTES as u64;
-        if window.count as usize + requests.len() > base.head.retention.max_entries as usize
-            || window.result_bytes > base.head.retention.max_result_bytes.saturating_sub(reserve)
-            || reserve > base.head.retention.max_result_bytes
-        {
-            return Ok(None);
-        }
-        Ok(Some(GroupContext {
-            base,
-            objects,
-            requests: requests
-                .iter()
-                .map(|member| member.identity.clone())
-                .collect(),
-            deadline,
-        }))
+            Ok(Some(GroupContext {
+                base,
+                objects,
+                requests: requests
+                    .iter()
+                    .map(|member| member.identity.clone())
+                    .collect(),
+                deadline,
+            }))
+        })
     }
 
     fn commit_group(
@@ -248,23 +251,27 @@ impl Database {
             }
             let mut next = Self::next(&head, request.id)?;
             next.sequence = next.sequence.checked_add(1).ok_or(Error::Limit)?;
-            next.data_root = data_tree::update(
-                &context.objects,
-                &head.data_root,
-                &staged.batch,
-                head.quota.max_pages().map_err(Error::Format)?,
-                context.deadline,
-            )?;
-            let result_hash = context.objects.save(
-                Payload::Result(StoredResult {
-                    request: request.clone(),
-                    sequence: next.sequence,
-                    transition: next.transition.clone(),
-                    data_root: next.data_root.clone(),
-                    bytes: staged.result.clone(),
-                }),
-                context.deadline,
-            )?;
+            next.data_root = scap_observe::measure(scap_observe::Stage::DataTree, || {
+                data_tree::update(
+                    &context.objects,
+                    &head.data_root,
+                    &staged.batch,
+                    head.quota.max_pages().map_err(Error::Format)?,
+                    context.deadline,
+                )
+            })?;
+            let result_hash = scap_observe::measure(scap_observe::Stage::ResultStore, || {
+                context.objects.save(
+                    Payload::Result(StoredResult {
+                        request: request.clone(),
+                        sequence: next.sequence,
+                        transition: next.transition.clone(),
+                        data_root: next.data_root.clone(),
+                        bytes: staged.result.clone(),
+                    }),
+                    context.deadline,
+                )
+            })?;
             self.append(
                 &context.objects,
                 &mut next,

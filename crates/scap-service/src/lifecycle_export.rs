@@ -8,7 +8,10 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::{lifecycle::Registry, Failure};
+use crate::{
+    lifecycle::{Count, Registry},
+    Failure,
+};
 
 pub const MAX_RESPONSE_BYTES: usize = 65536;
 
@@ -17,6 +20,8 @@ pub const MAX_RESPONSE_BYTES: usize = 65536;
 pub struct Profile {
     pub version: u8,
     pub token_sha256: String,
+    #[serde(default)]
+    pub invocation_stages: bool,
 }
 
 impl Profile {
@@ -45,13 +50,25 @@ impl Diagnostics {
         let digest = profile.checked()?;
         Ok(Self {
             digest,
-            registry: Arc::new(Registry::new()),
+            registry: Arc::new(Registry::new().with_invocation_stages(profile.invocation_stages)),
             permits: Arc::new(Semaphore::new(1)),
         })
     }
 
     pub(crate) fn export(&self, authorization: Option<&str>) -> Result<Export, Failure> {
         self.export_using(authorization, |registry| encode(&registry.snapshot()))
+    }
+
+    pub(crate) fn export_invocation(&self, authorization: Option<&str>) -> Result<Export, Failure> {
+        if !self.registry.invocation_enabled() {
+            return Err(Failure::new("NOT_FOUND"));
+        }
+        self.export_using(authorization, |registry| {
+            let snapshot = registry
+                .invocation_snapshot()
+                .expect("immutable enabled invocation registry");
+            encode(&InvocationSnapshot::from(snapshot))
+        })
     }
 
     fn export_using(
@@ -82,6 +99,85 @@ impl Diagnostics {
             return Err(Failure::new("DENIED"));
         }
         Ok(())
+    }
+}
+
+#[derive(Serialize)]
+struct InvocationSnapshot {
+    version: u8,
+    valid: bool,
+    unit: &'static str,
+    histogram_upper_bounds_ns: [Count; 19],
+    cohorts: [InvocationCohort; 2],
+}
+
+#[derive(Serialize)]
+struct InvocationCohort {
+    cohort: &'static str,
+    started: Count,
+    returned: Count,
+    incomplete: Count,
+    active: Count,
+    observed_ns: Count,
+    returned_ns: Count,
+    buckets: [Count; 19],
+    stages: [InvocationStage; 20],
+}
+
+#[derive(Serialize)]
+struct InvocationStage {
+    stage: &'static str,
+    calls: Count,
+    returned: Count,
+    censored: Count,
+    reached_invocations: Count,
+    inclusive_ns: Count,
+    returned_inclusive_ns: Count,
+    exclusive_ns: Count,
+    buckets: [Count; 19],
+}
+
+impl From<scap_observe::Snapshot> for InvocationSnapshot {
+    fn from(snapshot: scap_observe::Snapshot) -> Self {
+        Self {
+            version: 1,
+            valid: snapshot.valid,
+            unit: "nanoseconds",
+            histogram_upper_bounds_ns: scap_observe::HISTOGRAM_UPPER_BOUNDS_NS.map(Count),
+            cohorts: snapshot.cohorts.map(InvocationCohort::from),
+        }
+    }
+}
+
+impl From<scap_observe::CohortSnapshot> for InvocationCohort {
+    fn from(snapshot: scap_observe::CohortSnapshot) -> Self {
+        Self {
+            cohort: snapshot.cohort.name(),
+            started: Count(snapshot.started),
+            returned: Count(snapshot.returned),
+            incomplete: Count(snapshot.incomplete),
+            active: Count(snapshot.active),
+            observed_ns: Count(snapshot.observed_ns),
+            returned_ns: Count(snapshot.returned_ns),
+            buckets: snapshot.buckets.map(Count),
+            stages: snapshot.stages.map(InvocationStage::from),
+        }
+    }
+}
+
+impl From<scap_observe::StageSnapshot> for InvocationStage {
+    fn from(snapshot: scap_observe::StageSnapshot) -> Self {
+        Self {
+            stage: snapshot.stage.name(),
+            calls: Count(snapshot.calls),
+            returned: Count(snapshot.returned),
+            censored: Count(snapshot.censored),
+            reached_invocations: Count(snapshot.reached_invocations),
+            inclusive_ns: Count(snapshot.inclusive_ns),
+            returned_inclusive_ns: Count(snapshot.returned_inclusive_ns),
+            exclusive_ns: Count(snapshot.exclusive_ns),
+            buckets: snapshot.buckets.map(Count),
+        }
     }
 }
 

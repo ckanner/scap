@@ -1,6 +1,6 @@
 # 写入 invocation 的有界分阶段耗时观测
 
-状态：**先行设计；实现、精确覆盖和新实际证据尚未完成。**
+状态：**生产实现与单位门禁已完成；新实际故障合同和开关性能矩阵尚未完成。**
 更新：2026-11-30（纽约）。基线为 PR #72 合并提交
 `ed4e40e961b4365eb92355ec2053c6402cc537f1`。本工作按设计、实现、验收阶段提交；
 本轮未经维护者另行批准不合并、不发布。当前产品范围和未完成项另见
@@ -180,7 +180,7 @@ receiver 消失、worker panic、group Declined 之后另一次 single capture�
   有界延迟/响应丢失/条件冲突/损坏，验证对应阶段的归属、原 ACK/UNKNOWN/CBU、
   cold lookup 和 native publication 顺序。诊断只作观测，原件闭包审计仍独立存在。
 - 同一候选 binary 的观测开/关对照：group 始终开启、cap8 固定，12/s 与 32/s
-  各按 off→on→on→off；全新 cell、256 seed @4/s、32 秒开环、intake40，保留
+  各按 off→on→on→off；全新 cell、256 seed @4/s、32 秒开环、每租户 intake40（总 data intake80），保留
   equal-seed 的 SQL、原身份、队列、期限、对象和资源预算。不开人工凑组等待。
 - 独立 oracle 检查所有成功诊断原始 body、配置、请求/响应时间及首次 quiescent
   边界；验证差分守恒、schema、全部阶段和 cohort、原 PUT/CAS 分母与原 ACK。

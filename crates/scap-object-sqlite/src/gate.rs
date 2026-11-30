@@ -204,13 +204,15 @@ impl<W: Wal, G: CommitGate> WrapWal<W> for GateWal<G> {
         sync_flags: c_int,
     ) -> wal::Result<usize> {
         ffi_guard(&mut || {
-            validate_mode(page_size, is_commit)?;
-            let limit = self.state.borrow().capture_limit();
-            let batch = collect(size_after, &mut page_headers.iter(), limit)?;
-            if !self.state.borrow_mut().capture_or_publish(batch) {
-                return Err(wal::Error::new(ffi::SQLITE_ABORT));
-            }
-            wrapped.insert_frames(page_size, page_headers, size_after, is_commit, sync_flags)
+            scap_observe::measure(scap_observe::Stage::NativeFrames, || {
+                validate_mode(page_size, is_commit)?;
+                let limit = self.state.borrow().capture_limit();
+                let batch = collect(size_after, &mut page_headers.iter(), limit)?;
+                if !self.state.borrow_mut().capture_or_publish(batch) {
+                    return Err(wal::Error::new(ffi::SQLITE_ABORT));
+                }
+                wrapped.insert_frames(page_size, page_headers, size_after, is_commit, sync_flags)
+            })
         })
     }
 }

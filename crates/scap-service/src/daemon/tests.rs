@@ -128,6 +128,57 @@ fn diagnostic_opt_in_reaches_the_shared_http_state() {
 }
 
 #[test]
+fn invocation_opt_in_reaches_all_admission_lanes_without_export_object_io() {
+    for enabled in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let mut config = prepared(directory.path()).service;
+        let mut profile = crate::lifecycle_export::tests::profile();
+        profile.invocation_stages = enabled;
+        config.lifecycle_diagnostics = Some(profile);
+        let restore = || {
+            serde_json::from_value::<crate::restore::Profile>(crate::restore::tests::profile())
+                .unwrap()
+        };
+        config.catalogue = Some(restore().admission);
+        config.restore = Some(restore());
+        let objects = Arc::new(Memory::default());
+        let (_, state) = assemble(config, objects.clone()).unwrap();
+        let diagnostics = state.lifecycle_diagnostics.as_ref().unwrap();
+        let pools = [
+            &state.intake,
+            &state.control_intake,
+            &state.recovery_intake,
+            &state.catalogue.as_ref().unwrap().intake,
+            &state.restore.as_ref().unwrap().pool.intake,
+        ];
+        for pool in pools {
+            let lease = pool.acquire(&principal()).unwrap();
+            let invocation = lease
+                .trace()
+                .unwrap()
+                .start_invocation(scap_observe::Cohort::SingleExecute);
+            assert_eq!(invocation.is_some(), enabled);
+            if let Some(invocation) = invocation {
+                invocation.returned();
+            }
+        }
+        let calls_before = objects.calls.lock().unwrap().clone();
+        let auth = format!("Bearer {}", "d".repeat(32));
+        let response = diagnostics.export_invocation(Some(&auth));
+        assert_eq!(*objects.calls.lock().unwrap(), calls_before);
+        if enabled {
+            let response = response.unwrap();
+            let value: serde_json::Value = serde_json::from_slice(&response.bytes).unwrap();
+            assert_eq!(value["cohorts"][0]["started"], "5");
+            assert_eq!(value["cohorts"][0]["returned"], "5");
+            assert_eq!(value["cohorts"][1]["started"], "0");
+        } else {
+            assert_eq!(response.err().unwrap().code, "NOT_FOUND");
+        }
+    }
+}
+
+#[test]
 fn kernel_envelope_is_revalidated_before_permanent_worker_claim() {
     let directory = tempfile::tempdir().unwrap();
     let mut config = prepared(directory.path()).service;

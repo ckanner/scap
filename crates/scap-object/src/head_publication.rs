@@ -162,42 +162,46 @@ impl PreparedHead {
         members: u64,
         deadline: Instant,
     ) -> Result<Self, Error> {
-        base.head.validate().map_err(Error::Format)?;
-        if base.head.scope != database.scope
-            || next.scope != base.head.scope
-            || base.etag.is_empty()
-        {
-            return Err(Error::Format(FormatError::Invalid));
-        }
-        let serial = base
-            .head
-            .head_serial
-            .checked_add(members)
-            .ok_or(Error::Limit)?;
-        if next.head_serial != serial {
-            return Err(Error::Format(FormatError::Invalid));
-        }
-        if !crate::snapshot_format::cleanup_room(next) {
-            return Err(Error::Limit);
-        }
-        let bytes = encode_head(next).map_err(Error::Format)?;
-        Ok(Self {
-            objects: database.objects.clone(),
-            key: head_key(&base.head.scope),
-            bytes,
-            etag: base.etag.clone(),
-            deadline,
-            domain: PublicationDomain::original(&base.head),
+        scap_observe::measure(scap_observe::Stage::HeadPrepare, || {
+            base.head.validate().map_err(Error::Format)?;
+            if base.head.scope != database.scope
+                || next.scope != base.head.scope
+                || base.etag.is_empty()
+            {
+                return Err(Error::Format(FormatError::Invalid));
+            }
+            let serial = base
+                .head
+                .head_serial
+                .checked_add(members)
+                .ok_or(Error::Limit)?;
+            if next.head_serial != serial {
+                return Err(Error::Format(FormatError::Invalid));
+            }
+            if !crate::snapshot_format::cleanup_room(next) {
+                return Err(Error::Limit);
+            }
+            let bytes = encode_head(next).map_err(Error::Format)?;
+            Ok(Self {
+                objects: database.objects.clone(),
+                key: head_key(&base.head.scope),
+                bytes,
+                etag: base.etag.clone(),
+                deadline,
+                domain: PublicationDomain::original(&base.head),
+            })
         })
     }
 
     pub(super) fn publish(self) -> Result<(), Error> {
-        match self.objects.put(
-            &self.key,
-            &self.bytes,
-            Condition::Match(&self.etag),
-            self.deadline,
-        ) {
+        match scap_observe::measure(scap_observe::Stage::HeadCas, || {
+            self.objects.put(
+                &self.key,
+                &self.bytes,
+                Condition::Match(&self.etag),
+                self.deadline,
+            )
+        }) {
             Ok(_) => Ok(()),
             Err(StoreError::Conflict) => Err(Error::Conflict),
             Err(error) => Err(Error::Store(error)),

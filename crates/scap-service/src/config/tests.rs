@@ -50,6 +50,45 @@ fn lifecycle_profile_is_optional_strict_and_validated_before_credentials() {
 }
 
 #[test]
+fn invocation_stages_are_a_strict_optional_boolean_inside_authenticated_diagnostics() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut value = sample_config(directory.path());
+    value["lifecycle_diagnostics"] = json!({"version":1,"token_sha256":"d".repeat(64)});
+    assert!(
+        !parsed(value.clone())
+            .prepare_with(&environment)
+            .unwrap()
+            .service
+            .lifecycle_diagnostics
+            .unwrap()
+            .invocation_stages
+    );
+    for enabled in [false, true] {
+        value["lifecycle_diagnostics"]["invocation_stages"] = json!(enabled);
+        assert_eq!(
+            parsed(value.clone())
+                .prepare_with(&environment)
+                .unwrap()
+                .service
+                .lifecycle_diagnostics
+                .unwrap()
+                .invocation_stages,
+            enabled
+        );
+    }
+    for invalid in [json!(1), json!("true"), json!(null), json!([])] {
+        value["lifecycle_diagnostics"]["invocation_stages"] = invalid;
+        assert_eq!(
+            Config::parse(value.to_string().as_bytes())
+                .err()
+                .unwrap()
+                .code,
+            "CONFIG"
+        );
+    }
+}
+
+#[test]
 fn anonymous_resource_diagnostics_are_explicit_boolean_opt_in() {
     let directory = tempfile::tempdir().unwrap();
     let mut value = sample_config(directory.path());

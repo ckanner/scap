@@ -12,6 +12,8 @@ mod capacity_tests;
 mod group_tests;
 #[path = "image_tests.rs"]
 mod image_tests;
+#[path = "invocation_observation_tests.rs"]
+mod invocation_observation_tests;
 #[path = "parameter_tests.rs"]
 mod parameter_tests;
 #[path = "query_tests.rs"]

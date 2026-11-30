@@ -133,11 +133,46 @@ fn native_group_keeps_independent_results_receipts_and_one_authority_publication
     ];
     let caller = principal();
     // Exercise the actual Worker forwarding boundary used by the scheduler.
+    let observation = Arc::new(scap_observe::Registry::new());
+    let invocation = observation.start(scap_observe::Cohort::GroupAttempt);
     let results = completed(crate::scheduler::Worker::execute_group(
         &mut engine,
         &mut members(&calls, &caller),
         limits(),
     ));
+    invocation.returned();
+    let snapshot = observation.snapshot();
+    assert!(snapshot.valid);
+    let cohort = snapshot.cohorts[1];
+    assert_eq!(cohort.started, 1);
+    assert_eq!(cohort.returned, 1);
+    assert_eq!(cohort.active, 0);
+    assert_eq!(
+        cohort
+            .stages
+            .iter()
+            .map(|stage| stage.exclusive_ns)
+            .sum::<u64>(),
+        cohort.observed_ns
+    );
+    for stage in [
+        scap_observe::Stage::NativeSql,
+        scap_observe::Stage::HeadCas,
+        scap_observe::Stage::NativeCheckpoint,
+        scap_observe::Stage::ResultDecode,
+    ] {
+        let measured = cohort
+            .stages
+            .iter()
+            .find(|candidate| candidate.stage == stage)
+            .unwrap();
+        assert!(
+            measured.returned > 0,
+            "stage {stage:?} must wrap the real group path"
+        );
+        assert_eq!(measured.censored, 0);
+        assert_eq!(measured.reached_invocations, 1);
+    }
     let values: Vec<_> = results.into_iter().map(Result::unwrap).collect();
     for (index, value) in values.iter().enumerate() {
         assert_eq!(value["receipt"]["request"]["id"], (index + 2).to_string());

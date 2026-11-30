@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+scap-observe = { path = "../scap-observe" }
 scap-object = { path = "../scap-object" }
 scap-object-store = { path = "../scap-object-store" }
 scap-object-sqlite = { path = "../scap-object-sqlite" }

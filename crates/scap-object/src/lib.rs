@@ -253,10 +253,11 @@ impl Database {
     }
 
     fn read_head(&self, deadline: Instant) -> Result<Snapshot, Error> {
-        let object = self
-            .objects
-            .get(&head_key(&self.scope), MAX_HEAD_BYTES, deadline)
-            .map_err(Error::Store)?;
+        let object = scap_observe::measure(scap_observe::Stage::ObjectRead, || {
+            self.objects
+                .get(&head_key(&self.scope), MAX_HEAD_BYTES, deadline)
+        })
+        .map_err(Error::Store)?;
         let head = decode_head(&object.bytes, &self.scope)
             .map_err(|error| self.observe(Error::Format(error)))?;
         if object.etag.is_empty() {
@@ -377,15 +378,18 @@ impl Database {
         publication: PreparedHead,
         deadline: Instant,
     ) -> Result<(), Error> {
-        let maximum = head.quota.max_pages().map_err(Error::Format)?;
-        // SQL commits and dependency-changing management paths retain this independent
-        // exact Manifest GET before the original HEAD CAS. Earlier immutable
-        // create/readback does not replace this publication check.
-        let manifest = data_tree::manifest(objects, &head.data_root, deadline)
-            .map_err(|error| objects.observe(error))?;
-        if manifest.page_count > maximum {
-            return Err(Error::Limit);
-        }
+        scap_observe::measure(scap_observe::Stage::ManifestVerify, || {
+            let maximum = head.quota.max_pages().map_err(Error::Format)?;
+            // SQL commits and dependency-changing management paths retain this independent
+            // exact Manifest GET before the original HEAD CAS. Earlier immutable
+            // create/readback does not replace this publication check.
+            let manifest = data_tree::manifest(objects, &head.data_root, deadline)
+                .map_err(|error| objects.observe(error))?;
+            if manifest.page_count > maximum {
+                return Err(Error::Limit);
+            }
+            Ok(())
+        })?;
         // New dependencies were conditionally created and exactly read back.
         // Unchanged references inherit the prior HEAD's immutable closure;
         // GC deletes only physical generations retired by the HEAD protocol.
@@ -515,14 +519,16 @@ impl Database {
         head: &Head,
         deadline: Instant,
     ) -> Result<(), Error> {
-        for window in &head.windows {
-            request_index::walk(objects, window, deadline, |entry| {
-                self.resolve_index_entry(objects, head, &entry, deadline)
-                    .map(|_| ())
-            })
-            .map_err(|error| objects.observe(error))?;
-        }
-        Ok(())
+        scap_observe::measure(scap_observe::Stage::HistoryVerify, || {
+            for window in &head.windows {
+                request_index::walk(objects, window, deadline, |entry| {
+                    self.resolve_index_entry(objects, head, &entry, deadline)
+                        .map(|_| ())
+                })
+                .map_err(|error| objects.observe(error))?;
+            }
+            Ok(())
+        })
     }
 
     fn resolve(
@@ -786,19 +792,21 @@ impl Database {
         entry: Entry,
         deadline: Instant,
     ) -> Result<(), Error> {
-        if head.windows[0].count == head.retention.max_entries {
-            return Err(Error::WindowFull);
-        }
-        let bytes = head.windows[0]
-            .result_bytes
-            .checked_add(entry.result_bytes)
-            .ok_or(Error::Limit)?;
-        if bytes > head.retention.max_result_bytes {
-            return Err(Error::WindowFull);
-        }
-        head.windows[0] = request_index::insert(objects, &head.windows[0], entry, deadline)
-            .map_err(|error| objects.observe(error))?;
-        Ok(())
+        scap_observe::measure(scap_observe::Stage::RequestIndex, || {
+            if head.windows[0].count == head.retention.max_entries {
+                return Err(Error::WindowFull);
+            }
+            let bytes = head.windows[0]
+                .result_bytes
+                .checked_add(entry.result_bytes)
+                .ok_or(Error::Limit)?;
+            if bytes > head.retention.max_result_bytes {
+                return Err(Error::WindowFull);
+            }
+            head.windows[0] = request_index::insert(objects, &head.windows[0], entry, deadline)
+                .map_err(|error| objects.observe(error))?;
+            Ok(())
+        })
     }
 
     pub fn cancel(
@@ -853,21 +861,25 @@ impl Database {
         }
         let mut head = Self::next(&base.head, request.id)?;
         head.sequence = head.sequence.checked_add(1).ok_or(Error::Limit)?;
-        head.data_root = data_tree::update(
-            objects,
-            &base.head.data_root,
-            batch,
-            base.head.quota.max_pages().map_err(Error::Format)?,
-            deadline,
-        )?;
-        let stored = StoredResult {
-            request: request.clone(),
-            sequence: head.sequence,
-            transition: head.transition.clone(),
-            data_root: head.data_root.clone(),
-            bytes: result.to_vec(),
-        };
-        let result_hash = objects.save(Payload::Result(stored), deadline)?;
+        head.data_root = scap_observe::measure(scap_observe::Stage::DataTree, || {
+            data_tree::update(
+                objects,
+                &base.head.data_root,
+                batch,
+                base.head.quota.max_pages().map_err(Error::Format)?,
+                deadline,
+            )
+        })?;
+        let result_hash = scap_observe::measure(scap_observe::Stage::ResultStore, || {
+            let stored = StoredResult {
+                request: request.clone(),
+                sequence: head.sequence,
+                transition: head.transition.clone(),
+                data_root: head.data_root.clone(),
+                bytes: result.to_vec(),
+            };
+            objects.save(Payload::Result(stored), deadline)
+        })?;
         self.append(
             objects,
             &mut head,
@@ -923,11 +935,13 @@ impl Database {
         // Validate independently before applying local materialization limits.
         // Lower memory budgets cannot turn a valid, already committed result
         // into corruption, invalidate its receipt, or cause SQL re-execution.
-        let result = scap_sql::decode_result_with_memory_limit(
-            bytes,
-            durable_sql_limits(),
-            self.options.result_memory_bytes,
-        )
+        let result = scap_observe::measure(scap_observe::Stage::ResultDecode, || {
+            scap_sql::decode_result_with_memory_limit(
+                bytes,
+                durable_sql_limits(),
+                self.options.result_memory_bytes,
+            )
+        })
         .map_err(|error| match error {
             scap_sql::SqlError::ResourceExhausted => {
                 Error::CommittedButUnavailable(Box::new(receipt.clone()))
@@ -944,34 +958,36 @@ impl Database {
         statements: &[Statement],
         deadline: Instant,
     ) -> Result<Admission, Error> {
-        if request(identity.epoch, identity.id, principal, statements)? != *identity {
-            return Err(Error::RequestConflict);
-        }
-        let base = self.read_head(deadline)?;
-        Self::authorize(&base.head, principal, true, true, false)?;
-        Self::no_pending_owner(&base.head)?;
-        let objects = ObjectContext::from_snapshot(self, &base, deadline)?;
-        match self.resolve(&objects, &base.head, identity, deadline)? {
-            Resolution::Committed { receipt, bytes } => {
-                return self.decode_retained_admission(receipt, &bytes);
+        scap_observe::measure(scap_observe::Stage::Admission, || {
+            if request(identity.epoch, identity.id, principal, statements)? != *identity {
+                return Err(Error::RequestConflict);
             }
-            Resolution::Cancelled { .. } => return Err(Error::Closed),
-            Resolution::Closed => return Err(Error::Closed),
-            Resolution::Retired => return Err(Error::Retired),
-            Resolution::Unknown => {}
-        }
-        self.writer(&base.head)?;
-        if base.head.windows[0].full(&base.head.retention) {
-            return Err(Error::WindowFull);
-        }
-        input_budget(statements, self.options.max_input_bytes)?;
-        scap_sql::validate_statements(statements, self.options.sql).map_err(Error::Sql)?;
-        Ok(Admission::Fresh(Box::new(AttemptContext {
-            base,
-            objects,
-            request: identity.clone(),
-            deadline,
-        })))
+            let base = self.read_head(deadline)?;
+            Self::authorize(&base.head, principal, true, true, false)?;
+            Self::no_pending_owner(&base.head)?;
+            let objects = ObjectContext::from_snapshot(self, &base, deadline)?;
+            match self.resolve(&objects, &base.head, identity, deadline)? {
+                Resolution::Committed { receipt, bytes } => {
+                    return self.decode_retained_admission(receipt, &bytes);
+                }
+                Resolution::Cancelled { .. } => return Err(Error::Closed),
+                Resolution::Closed => return Err(Error::Closed),
+                Resolution::Retired => return Err(Error::Retired),
+                Resolution::Unknown => {}
+            }
+            self.writer(&base.head)?;
+            if base.head.windows[0].full(&base.head.retention) {
+                return Err(Error::WindowFull);
+            }
+            input_budget(statements, self.options.max_input_bytes)?;
+            scap_sql::validate_statements(statements, self.options.sql).map_err(Error::Sql)?;
+            Ok(Admission::Fresh(Box::new(AttemptContext {
+                base,
+                objects,
+                request: identity.clone(),
+                deadline,
+            })))
+        })
     }
 
     /// Restore one authenticated immutable root into an owned private file.
@@ -1001,39 +1017,41 @@ impl Database {
         directory: &Path,
         deadline: Instant,
     ) -> Result<Session, Error> {
-        catalogue::Catalogue::verify_database_restore(self, &base.head, deadline)?;
-        let manifest = data_tree::manifest(objects, &base.head.data_root, deadline)
+        scap_observe::measure(scap_observe::Stage::Recovery, || {
+            catalogue::Catalogue::verify_database_restore(self, &base.head, deadline)?;
+            let manifest = data_tree::manifest(objects, &base.head.data_root, deadline)
+                .map_err(|error| objects.observe(error))?;
+            let limits = self.options.writer(&base.head.quota)?;
+            let mut image =
+                ImageBuilder::create_new(directory, manifest.page_count, limits.max_database_pages)
+                    .map_err(Error::Engine)?;
+            data_tree::walk(objects, &manifest, deadline, |page, bytes| {
+                image.append_pages(page, bytes).map_err(Error::Engine)
+            })
             .map_err(|error| objects.observe(error))?;
-        let limits = self.options.writer(&base.head.quota)?;
-        let mut image =
-            ImageBuilder::create_new(directory, manifest.page_count, limits.max_database_pages)
-                .map_err(Error::Engine)?;
-        data_tree::walk(objects, &manifest, deadline, |page, bytes| {
-            image.append_pages(page, bytes).map_err(Error::Engine)
-        })
-        .map_err(|error| objects.observe(error))?;
-        let image = image.finish().map_err(Error::Engine)?;
-        let state = Rc::new(RefCell::new(Publication::default()));
-        let gate = PublishGate {
-            database: self.clone(),
-            state: state.clone(),
-        };
-        let writer = SqliteWriter::open(
-            image,
-            limits,
-            gate,
-            Arc::new(move || Instant::now() >= deadline),
-        )
-        .map_err(|error| self.observe(Error::Engine(error)))?;
-        Ok(Session {
-            database: self.clone(),
-            writer,
-            state,
-            data_root: base.head.data_root.clone(),
-            quota: base.head.quota.clone(),
-            owner_epoch: base.head.owner_epoch,
-            invalidated: false,
-            history_verified: false,
+            let image = image.finish().map_err(Error::Engine)?;
+            let state = Rc::new(RefCell::new(Publication::default()));
+            let gate = PublishGate {
+                database: self.clone(),
+                state: state.clone(),
+            };
+            let writer = SqliteWriter::open(
+                image,
+                limits,
+                gate,
+                Arc::new(move || Instant::now() >= deadline),
+            )
+            .map_err(|error| self.observe(Error::Engine(error)))?;
+            Ok(Session {
+                database: self.clone(),
+                writer,
+                state,
+                data_root: base.head.data_root.clone(),
+                quota: base.head.quota.clone(),
+                owner_epoch: base.head.owner_epoch,
+                invalidated: false,
+                history_verified: false,
+            })
         })
     }
 
@@ -1247,6 +1265,9 @@ impl Session {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod invocation_observation_tests;
 
 #[cfg(test)]
 mod manifest_publication_tests;
