@@ -1,6 +1,12 @@
 # 当前运行边界
 
-当前已提供内部 Rust 单库 API、正式认证 HTTP 服务 `scapd`、仓库内 Node SDK、名称目录、全目录发现、静态 owner 路由及显式协调；服务端使用不可变 scope，显式 create／takeover／activate。配置与完整操作见[HTTP 运行手册](http-service.md)。Node 包尚未发布 npm；自动故障探测与后台 owner controller 尚未实现。旧三节点配置和 SDK 不适用于新协议。
+当前已提供内部 Rust 单库 API、正式认证 HTTP 服务 `scapd`、仓库内 Node SDK、名称目录、
+全目录发现、owner plan/controller、受信有限动态 fleet、同库强读池及显式 S1/S2 恢复。
+配置与完整操作见[HTTP 运行手册](http-service.md)、[控制器入口](../../sdk/node/README.md)和
+[动态 fleet 合同](../architecture/dynamic-owner-fleet.md)。控制器按有限策略处理故障与接管，
+不重放原业务 SQL；动态配置由受信部署器提供，不含全局配置共识或自动扩缩容。
+Node 包尚未发布 npm；旧三节点配置和 SDK 不适用于新协议。当前完整状态与剩余验收见
+[11 月 30 日目标账本](../engineering/status-2026-11-30.md)。
 
 装配S3时显式提供endpoint、region、bucket、access key、secret和可选session token。只在本地测试显式允许HTTP；正式端点要求TLS。凭据不写入仓库、日志或回执。
 

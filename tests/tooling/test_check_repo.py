@@ -20,7 +20,7 @@ SCRIPT_PATH = Path(check_repo.__file__).resolve()
 
 def valid_contract() -> dict:
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "status": "object-native-prototype",
         "implementation_complete": False,
         "authority": "s3-head-conditional-put",
@@ -36,18 +36,21 @@ def valid_contract() -> dict:
         "storage": {
             "local_disk_authoritative": False,
             "immutable_create_only": True,
-            "physical_gc_implemented": False,
+            "physical_gc_implemented": True,
+            "gc_enabled_by_default": False,
         },
         "targets": {
             "aws_standard_validated": False,
             "production_slo_validated": False,
+            "long_running_gc_cost_validated": False,
         },
         "scope": {"postgresql_in_initial_scope": False},
         "gates": ["N0", "N1", "N2", "N3", "N4"],
         "quality": {"unit_coverage_percent": 100, "integration_profiles_count_as_unit": False},
         "compatibility": {"legacy_runtime": False, "legacy_sdk": False, "dual_backend": False},
         "profile": {
-            "head_format": 5,
+            "initial_head_format": 6,
+            "supported_head_formats": [6, 7, 8, 9],
             "object_format": 2,
             "catalogue_format": 1,
             "page_size": 4096,
@@ -71,6 +74,35 @@ def valid_contract() -> dict:
             "request_window_format": 65536,
             "closed_windows_retained": 2,
         },
+    }
+
+
+def runtime_sources() -> dict[str, str]:
+    """Small independent source witnesses; these are not compiled Rust fixtures."""
+    return {
+        "crates/scap-object/src/lib.rs": "fn initial_head() { let head = Head { format: 6, }; }\n",
+        "crates/scap-object/src/format.rs": "check(matches!(self.format, 6..=9))?;\n",
+        "crates/scap-object/src/reclamation.rs": (
+            "pub fn gc_prepare() {\n"
+            "  base.head.storage.retired(generation);\n"
+            "  next.storage.sweep = Some(SweepCheckpoint {});\n}\n"
+            "pub fn gc_resume() {\n"
+            "  garbage.delete(&prefix, &entry.hash, &entry.etag, deadline);\n}\n"
+        ),
+        "crates/scap-service/src/config.rs": "pub gc: Option<GarbageConfig>,\n",
+        "crates/scap-service/src/daemon.rs": (
+            "fn gc_backend(configured: Option<PreparedGarbage>) {\n"
+            "  match configured { None => { if deployment.is_some() { return Err(()); } Ok(None) } }\n}\n"
+        ),
+        "crates/scap-service/src/engine.rs": (
+            "Action::GcPrepare { } => self.collector(deployment)?.database.gc_prepare(),\n"
+            "Action::GcResume { } => self.collector(deployment)?.database.gc_resume(),\n"
+        ),
+        "crates/scap-object-store/src/gc.rs": (
+            "impl Garbage for GcS3 {\n"
+            "  store.request(Method::DELETE, &key, None, Some(etag));\n"
+            "  request.header(http::header::IF_MATCH, etag);\n}\n"
+        ),
     }
 
 
@@ -142,7 +174,8 @@ class ContractTests(unittest.TestCase):
     def test_each_contract_invariant_is_enforced(self):
         cases = (
             (("schema_version",), 1, "object-native contract version"),
-            (("schema_version",), 2.0, "object-native contract version"),
+            (("schema_version",), 2, "object-native contract version"),
+            (("schema_version",), 3.0, "object-native contract version"),
             (("status",), "production", "object-native prototype status"),
             (("status",), "design-only", "object-native prototype status"),
             (("status",), "g0-prototype", "object-native prototype status"),
@@ -172,9 +205,11 @@ class ContractTests(unittest.TestCase):
             (("storage", "local_disk_authoritative"), True, "local disk is not authoritative"),
             (("storage", "immutable_create_only"), False, "immutable objects are create-only"),
             (("storage", "immutable_create_only"), 1, "immutable objects are create-only"),
-            (("storage", "physical_gc_implemented"), True, "physical GC remains unimplemented"),
+            (("storage", "physical_gc_implemented"), False, "physical GC is implemented"),
+            (("storage", "gc_enabled_by_default"), True, "physical GC remains opt in"),
             (("targets", "aws_standard_validated"), True, "AWS Standard remains unvalidated"),
             (("targets", "production_slo_validated"), True, "production SLO remains unvalidated"),
+            (("targets", "long_running_gc_cost_validated"), True, "long-running GC cost remains unvalidated"),
             (("scope", "postgresql_in_initial_scope"), True, "no PostgreSQL initial scope"),
             (("gates",), ["N0", "N1", "N2", "N3"], "complete gate sequence"),
             (("gates",), ["N0", "N1", "N2", "N3", "N4", "N4"], "complete gate sequence"),
@@ -190,8 +225,10 @@ class ContractTests(unittest.TestCase):
             (("compatibility", "legacy_sdk"), True, "no legacy SDK"),
             (("compatibility", "dual_backend"), True, "no dual backend"),
             (("profile", "native_max_pages"), 65, "configurable production capacity profile"),
-            (("profile", "head_format"), 2, "configurable production capacity profile"),
-            (("profile", "head_format"), 4, "configurable production capacity profile"),
+            (("profile", "initial_head_format"), 5, "configurable production capacity profile"),
+            (("profile", "initial_head_format"), 9, "configurable production capacity profile"),
+            (("profile", "supported_head_formats"), [5], "configurable production capacity profile"),
+            (("profile", "supported_head_formats"), [6, 7, 8], "configurable production capacity profile"),
             (("profile", "object_format"), 3, "configurable production capacity profile"),
             (("profile", "catalogue_format"), 2, "configurable production capacity profile"),
             (("profile", "page_size"), 8192, "configurable production capacity profile"),
@@ -224,6 +261,8 @@ class RepositoryFixture(unittest.TestCase):
         self.root = Path(self.temporary.name).resolve()
         for relative in check_repo.REQUIRED:
             self.write(relative, "fixture\n")
+        for relative, source in runtime_sources().items():
+            self.write(relative, source)
         self.write("contracts/design-contract.json", json.dumps(valid_contract()) + "\n")
 
     def write(self, relative: str, content: str | bytes) -> Path:
@@ -341,6 +380,55 @@ class RepositoryTests(RepositoryFixture):
         result = check_repo.check_repository(self.root)
         self.assertTrue(any(item.startswith("invalid JSON: contracts/design-contract.json:") for item in result.failures))
         self.assertTrue(any(item.startswith("invalid design contract structure:") for item in result.failures))
+
+
+class RuntimeContractTests(RepositoryFixture):
+    def test_current_source_witnesses_support_the_declared_capabilities(self):
+        self.assertEqual(check_repo.check_runtime_contract(self.root, valid_contract()), [])
+
+    def test_source_changes_cannot_keep_an_old_green_claim(self):
+        cases = (
+            ("crates/scap-object/src/lib.rs", "format: 6", "format: 5", "initial HEAD producer matches the declared format"),
+            ("crates/scap-object/src/lib.rs", "fn initial_head", "fn old_initial_head", "initial HEAD producer matches the declared format"),
+            ("crates/scap-object/src/format.rs", "6..=9", "6..=8", "HEAD decoder matches the declared supported formats"),
+            ("crates/scap-object/src/format.rs", "matches!", "other!", "HEAD decoder matches the declared supported formats"),
+            ("crates/scap-object/src/reclamation.rs", "pub fn gc_prepare", "fn old_prepare", "physical GC core retains checkpoint and original ETag deletion"),
+            ("crates/scap-object/src/reclamation.rs", "&entry.etag", "&refreshed_etag", "physical GC core retains checkpoint and original ETag deletion"),
+            ("crates/scap-service/src/engine.rs", "database.gc_resume", "database.unwired", "physical GC is connected to service actions"),
+            ("crates/scap-service/src/config.rs", "Option<GarbageConfig>", "GarbageConfig", "GC credentials remain optional with no implicit backend"),
+            ("crates/scap-service/src/daemon.rs", "fn gc_backend", "fn old_backend", "GC credentials remain optional with no implicit backend"),
+            ("crates/scap-service/src/daemon.rs", "configured: Option<PreparedGarbage>", "configured: PreparedGarbage", "GC credentials remain optional with no implicit backend"),
+            ("crates/scap-service/src/daemon.rs", "Ok(None)", "Ok(Some(default_gc))", "GC credentials remain optional with no implicit backend"),
+            ("crates/scap-object-store/src/gc.rs", "Some(etag)", "None", "physical deletion retains an If-Match transport"),
+        )
+        baseline = runtime_sources()
+        for path, old, new, rule in cases:
+            with self.subTest(path=path, old=old):
+                self.write(path, baseline[path].replace(old, new))
+                self.assertEqual(check_repo.check_runtime_contract(self.root, valid_contract()),
+                                 [f"runtime contract mismatch: {rule}"])
+                self.assertIn(f"runtime contract mismatch: {rule}",
+                              check_repo.check_repository(self.root).failures)
+                self.write(path, baseline[path])
+
+    def test_commented_out_implementation_does_not_count_as_a_witness(self):
+        path = "crates/scap-object/src/reclamation.rs"
+        source = runtime_sources()[path]
+        for commented in ("/*\n" + source + "*/\n", "\n".join("// " + line for line in source.splitlines()) + "\n"):
+            self.write(path, commented)
+            self.assertEqual(check_repo.check_runtime_contract(self.root, valid_contract()),
+                             ["runtime contract mismatch: physical GC core retains checkpoint and original ETag deletion"])
+
+    def test_unreadable_or_invalid_source_fails_closed(self):
+        path = self.root / "crates/scap-object/src/format.rs"
+        path.unlink()
+        failures = check_repo.check_runtime_contract(self.root, valid_contract())
+        self.assertEqual(len(failures), 1)
+        self.assertIn("cannot read runtime contract source: crates/scap-object/src/format.rs:", failures[0])
+        path.write_bytes(b"\xff")
+        failures = check_repo.check_runtime_contract(self.root, valid_contract())
+        self.assertEqual(len(failures), 1)
+        self.assertIn("cannot read runtime contract source: crates/scap-object/src/format.rs:", failures[0])
 
 
 class MarkdownValidationTests(RepositoryFixture):

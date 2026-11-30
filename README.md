@@ -6,7 +6,24 @@ SCAP 面向大量独立租户／Agent 数据库：数据库页面、原请求结
 
 ## 当前实现与验证状态
 
-最新审查：2026-11-22（纽约）。[PR #65](https://github.com/ckanner/scap/pull/65)、
+最新核对：2026-11-30（纽约），主线为 [PR #72](https://github.com/ckanner/scap/pull/72)
+合并点 `ed4e40e`。**整个产品目标尚未完成。** 提交/恢复、认证接入、owner/controller、
+读池、显式物理 GC 和 S1/S2 已有正式实现及各自本地合同；任意时间 PITR、持续回收与
+成本收敛、目标 AWS/故障域、生产性能及恢复目标仍需独立完成。
+
+当前下一项是有界 invocation 内部阶段计时，之后依据实测决定独立对象 I/O 小并发。
+组宽 8→4 已完成对照，但采用条件只有本地 2/4、CI 0/4 配对达标，group 继续默认关闭。
+完整的已完成项、真正剩余目标、条件性候选和外部输入见
+[11 月 30 日目标账本](docs/engineering/status-2026-11-30.md)，
+实施次序见[路线图](docs/engineering/roadmap.md)。
+
+机器合同现区分初始 HEAD6、支持 HEAD6–9，以及“GC 已实现／默认未授权删除／长期成本未验收”；
+仓库检查器核对相应生产源码接线。新台账不改写历史测试结果，不代替新的运行时验收。
+
+## 历史交付与证据
+
+以下每项计数和结论属于对应冻结候选。2026-11-22 的审查记录包含
+[PR #65](https://github.com/ckanner/scap/pull/65)、
 [PR #66](https://github.com/ckanner/scap/pull/66)、[PR #67](https://github.com/ckanner/scap/pull/67)、
 [PR #68](https://github.com/ckanner/scap/pull/68) 和 [PR #69](https://github.com/ckanner/scap/pull/69)
 均已合并；#69 阶段的基准主线为
