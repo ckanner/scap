@@ -285,6 +285,14 @@ pub struct Head {
         deserialize_with = "crate::maintenance_format::present_maintenance"
     )]
     pub maintenance: Option<Maintenance>,
+    /// Required explicit null in HEAD11 until history closure admission is enabled.
+    /// Earlier formats must omit this field entirely.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::history::present_history"
+    )]
+    pub history: Option<Option<crate::history::History>>,
     pub active: bool,
     pub auth_epoch: u64,
     pub policy: Vec<Permission>,
@@ -302,7 +310,7 @@ pub struct Head {
 
 impl Head {
     pub(crate) fn validate(&self) -> Result<(), FormatError> {
-        check(matches!(self.format, 6..=10))?;
+        check(matches!(self.format, 6..=11))?;
         if self.format < 9 {
             check((self.format == 8) == self.owner_plan.is_some())?;
         }
@@ -349,6 +357,7 @@ impl Head {
         }
         crate::snapshot_format::validate_head(self)?;
         crate::maintenance_validation::validate_head(self)?;
+        crate::history::validate_head(self)?;
         Ok(())
     }
 
@@ -579,6 +588,7 @@ pub enum Payload {
     Manifest(Manifest),
     Result(StoredResult),
     Index(RequestIndex),
+    HistoryIndex(crate::history::HistoryIndex),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -635,6 +645,7 @@ impl Envelope {
                 budget(raw_len, MAX_RESULT_BYTES)?;
             }
             Payload::Index(index) => index.validate()?,
+            Payload::HistoryIndex(index) => index.validate(&self.scope)?,
         }
         Ok(())
     }

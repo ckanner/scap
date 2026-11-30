@@ -4,10 +4,21 @@ import { Client, ClientError } from '../src/client.js';
 import * as wire from '../src/maintenance_wire.js';
 import { A, OPTIONS, SCOPE, head, clone, script, failure } from './owner_fixture.js';
 import { observed as ownerObservation } from './owner_plan_fixture.js';
+import { metadata as configuredMetadata } from './maintenance_fixture.js';
 
 const MAX_RESULT = 64n * 1024n * 1024n;
 const client = (io) => new Client({ endpoint: A, token: OPTIONS.token, scope: SCOPE, principal: '7', fetch: io.fetch });
 const invalid = (fn) => assert.throws(fn, (error) => error instanceof ClientError && error.code === 'INVALID');
+
+test('HEAD11 preserves the complete HEAD10 maintenance observation and mutation contract', () => {
+  const value = configuredMetadata(); value.head_format = 11;
+  assert.deepEqual(wire.status(value, SCOPE), value);
+  const paused = clone(value); paused.status.head_serial = '21'; paused.maintenance.enabled = false;
+  assert.deepEqual(wire.result(paused, SCOPE, { operation: 'maintenance_pause',
+    expected_head_serial: '20', policy_epoch: '4' }), paused);
+  invalid(() => wire.status({ ...value, maintenance: null }, SCOPE));
+  invalid(() => wire.status({ ...value, head_format: 12 }, SCOPE));
+});
 function metadata(format = 6) {
   const current = { epoch: '3', count: 0, result_bytes: '0', full: false };
   return { version: 1, status: head(), head_format: format,

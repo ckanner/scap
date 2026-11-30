@@ -181,6 +181,8 @@ impl PreparedHead {
             if base.head.scope != database.scope
                 || next.scope != base.head.scope
                 || base.etag.is_empty()
+                || next.format < base.head.format
+                || next.history != base.head.history
             {
                 return Err(Error::Format(FormatError::Invalid));
             }

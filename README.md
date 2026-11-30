@@ -14,12 +14,15 @@ SCAP 面向大量独立租户／Agent 数据库：数据库页面、原请求结
 [R1 invocation 阶段计时](https://github.com/ckanner/scap/blob/4c4b5ce726038da62d073cb70879e11c312cf6d9/docs/engineering/invocation-observation-validation-2026-11-30.md) 已完成固定实际与独立审计。
 本分支继续实现 [HEAD10 持续维护](docs/engineering/maintenance-implementation.md)：核心、HTTP、SDK
 和共享 fleet 已接通，Rust 精确覆盖与完整多轮实际仍在进行；R4 尚未完成。
+本分支进一步提交[连续恢复历史 H1 基础](docs/architecture/continuous-recovery-history.md)：
+正式 index codec 与 HEAD11 必填 `history:null` 已接入既有消费者；555 项核心、354 项服务与
+1 项 daemon 单位通过。非空历史入口保持关闭，有界索引、历史写入、选点恢复和实际验收仍待完成。
 组宽 8→4 已完成对照，但采用条件只有本地 2/4、CI 0/4 配对达标，group 继续默认关闭。
 完整的已完成项、真正剩余目标、条件性候选和外部输入见
 [11 月 30 日目标账本](docs/engineering/status-2026-11-30.md)，
 实施次序见[路线图](docs/engineering/roadmap.md)。
 
-本分支机器合同区分初始 HEAD6、解码支持 HEAD6–10（HEAD10 待完整验收），以及“GC 已实现／默认未授权删除／长期成本未验收”；
+本分支机器合同区分初始 HEAD6、解码支持 HEAD6–11（HEAD11 仅接受 `history:null`，HEAD10 待完整验收），以及“GC 已实现／默认未授权删除／长期成本未验收”；
 仓库检查器核对相应生产源码接线。新台账不改写历史测试结果，不代替新的运行时验收。
 
 ## 历史交付与证据

@@ -252,6 +252,7 @@ fn fixture(pages: u32, windows: u64) -> Fixture {
         snapshot_limits: None,
         restore_origin: None,
         maintenance: None,
+        history: None,
         active: true,
         auth_epoch: 1,
         policy: vec![crate::format::Permission {

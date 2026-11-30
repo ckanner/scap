@@ -55,6 +55,7 @@
     "crates/scap-object/src/group_tests.rs",
     "crates/scap-object/src/head_fingerprint_tests.rs",
     "crates/scap-object/src/head_publication_tests.rs",
+    "crates/scap-object/src/history_tests.rs",
     "crates/scap-object/src/invocation_observation_tests.rs",
     "crates/scap-object/src/maintenance_format_tests.rs",
     "crates/scap-object/src/maintenance_tests.rs",

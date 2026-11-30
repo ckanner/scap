@@ -347,8 +347,10 @@ test('terminal managed activation permits only new owner decisions and retains n
   const report = await c.tick(); assert.equal(report.state, 'healthy'); assert.equal(report.mutations, 0); await c.close();
   const driver = new MaintenanceDriver({ policy: ended.maintenance.policy }, [p]);
   assert.equal(driver.allowsTerminal(old, ended), true);
+  assert.equal(driver.allowsTerminal(old, { ...ended, head_format: 11 }), true);
   for (const change of [
-    (x) => x.current.head_format = 9, (x) => x.current.maintenance = null,
+    (x) => x.current.head_format = 9, (x) => x.current.head_format = 12,
+    (x) => x.current.maintenance = null,
     (x) => x.current.maintenance.pending = source.maintenance.pending,
     (x) => x.current.maintenance.policy_digest = 'f'.repeat(64),
     (x) => x.observation.state = 'claimed', (x) => x.observation.accepted = null,

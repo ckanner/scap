@@ -68,6 +68,12 @@ pub struct CopyBasis {
         deserialize_with = "crate::snapshot_format::present_limits"
     )]
     pub snapshot_limits: Option<SnapshotLimits>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::history::present_history"
+    )]
+    pub history: Option<Option<crate::history::History>>,
 }
 
 impl CopyBasis {
@@ -82,6 +88,7 @@ impl CopyBasis {
             request_epoch: head.request_epoch,
             snapshots: head.snapshots.clone(),
             snapshot_limits: head.snapshot_limits.clone(),
+            history: head.history.clone(),
         }
     }
 
@@ -95,6 +102,7 @@ impl CopyBasis {
             && self.request_epoch == head.request_epoch
             && self.snapshots == head.snapshots
             && self.snapshot_limits == head.snapshot_limits
+            && self.history == head.history
     }
 }
 

@@ -78,6 +78,13 @@ impl<'a> ValidatedFrame<'a> {
         if envelope.validate_with_raw_len(raw_len as usize).is_err() {
             return Err(FormatError::Corrupt);
         }
+        if let Payload::HistoryIndex(index) = &envelope.payload {
+            // Original valid JSON may contain whitespace; the actual immutable
+            // frame, not only its compact re-encoding, must fit its node bound.
+            if bytes.len() > index.maximum_frame_bytes() {
+                return Err(FormatError::Corrupt);
+            }
+        }
         if envelope.scope != *scope {
             return Err(FormatError::Corrupt);
         }

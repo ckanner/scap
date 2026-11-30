@@ -145,7 +145,7 @@ pub(crate) fn present_limits<'de, D: Deserializer<'de>>(
 }
 
 pub(crate) fn validate_head(head: &Head) -> Result<(), FormatError> {
-    if !matches!(head.format, 9 | 10) {
+    if !matches!(head.format, 9..=11) {
         return valid(
             head.snapshots.is_none()
                 && head.snapshot_limits.is_none()

@@ -26,7 +26,7 @@ function window(value, retention) {
 
 export function status(value, expectedScope) {
   record(value, ['version', 'status', 'head_format', 'current_window', 'windows', 'snapshots', 'maintenance']);
-  requireValue(value.version === 1 && [6, 7, 8, 9, 10].includes(value.head_format), 'Unsupported maintenance metadata version');
+  requireValue(value.version === 1 && [6, 7, 8, 9, 10, 11].includes(value.head_format), 'Unsupported maintenance metadata version');
   const head = databaseStatus(value.status, expectedScope), epoch = BigInt(head.request_epoch);
   requireValue(BigInt(head.retention.max_result_bytes) >= MAX_RESULT_BYTES, 'Retention cannot promise one maximum result');
   requireValue(Array.isArray(value.windows) && value.windows.length === Number(epoch < 3n ? epoch : 3n),
@@ -61,7 +61,7 @@ export function status(value, expectedScope) {
     current_window: current, windows,
     snapshots: Object.freeze({ count: points, managed_count: managed, gross_logical_bytes: gross, limits }),
     maintenance: null };
-  if (value.head_format === 10) observation.maintenance = maintenanceSlot(value.maintenance, observation);
+  if (value.head_format >= 10) observation.maintenance = maintenanceSlot(value.maintenance, observation);
   else requireValue(value.maintenance === null && managed === 0, 'Legacy HEAD cannot contain a maintenance policy');
   return Object.freeze(observation);
 }
@@ -69,7 +69,7 @@ export function status(value, expectedScope) {
 /** Bind the verified observation to the one original mutation, without retrying it. */
 export function result(value, expectedScope, original) {
   const observed = status(value, expectedScope), slot = observed.maintenance, head = observed.status;
-  requireValue(observed.head_format === 10, 'Maintenance mutation returned a legacy HEAD');
+  requireValue(observed.head_format >= 10, 'Maintenance mutation returned a legacy HEAD');
   if (original.operation !== 'maintenance_advance') {
     const expected = original.operation === 'maintenance_accept' ? original.input.expected_head_serial : original.expected_head_serial;
     requireValue(BigInt(head.head_serial) === BigInt(expected) + 1n, 'Maintenance result changed the original HEAD condition');

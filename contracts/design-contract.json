@@ -44,7 +44,7 @@
   },
   "profile": {
     "initial_head_format": 6,
-    "supported_head_formats": [6, 7, 8, 9, 10],
+    "supported_head_formats": [6, 7, 8, 9, 10, 11],
     "object_format": 2,
     "catalogue_format": 1,
     "page_size": 4096,
