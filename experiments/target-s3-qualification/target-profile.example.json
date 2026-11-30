@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "target": {
+    "account_id": null,
+    "region": null,
+    "bucket": null,
+    "endpoint": null,
+    "bucket_type": "general-purpose",
+    "storage_class": "STANDARD",
+    "versioning": null,
+    "default_encryption": null,
+    "kms_key_arn": null
+  },
+  "namespace": {
+    "deployment": null,
+    "tenant": null,
+    "database_ids": [],
+    "worker_instance_ids": [],
+    "use_allocator": false
+  },
+  "identities": {
+    "writer_role_arn": null,
+    "gc_role_arn": null,
+    "writer_access_key_env": "SCAP_R6_WRITER_ACCESS_KEY",
+    "writer_secret_key_env": "SCAP_R6_WRITER_SECRET_KEY",
+    "writer_session_token_env": "SCAP_R6_WRITER_SESSION_TOKEN",
+    "gc_access_key_env": "SCAP_R6_GC_ACCESS_KEY",
+    "gc_secret_key_env": "SCAP_R6_GC_SECRET_KEY",
+    "gc_session_token_env": "SCAP_R6_GC_SESSION_TOKEN"
+  },
+  "candidate": {
+    "source_commit": null,
+    "binary_sha256": null,
+    "source_manifest_sha256": null
+  },
+  "artifacts": {
+    "authorization": {"path": null, "sha256": null},
+    "bucket_configuration": {"path": null, "sha256": null},
+    "writer_identity_policy": {"path": null, "sha256": null},
+    "gc_identity_policy": {"path": null, "sha256": null},
+    "deployment": {"path": null, "sha256": null},
+    "workload": {"path": null, "sha256": null},
+    "retention_and_cost_policy": {"path": null, "sha256": null}
+  },
+  "budget": {
+    "max_wall_seconds": null,
+    "max_s3_requests": null,
+    "max_upload_bytes": null,
+    "max_download_bytes": null,
+    "max_added_stored_bytes": null,
+    "max_evidence_bytes": null,
+    "cleanup_seconds": null,
+    "max_spend_usd": null
+  },
+  "slo": {
+    "offered_execute_per_second": null,
+    "minimum_original_ack_per_second": null,
+    "maximum_unknown_parts_per_million": null,
+    "p99_ms": null,
+    "all_compute_loss_rto_ms": null,
+    "lost_original_ack_transactions": 0,
+    "sustained_seconds": null,
+    "maximum_gc_backlog_bytes": null,
+    "cost_per_million_original_ack_usd": null
+  },
+  "time_source": {
+    "mode": "unavailable",
+    "profile": null
+  }
+}

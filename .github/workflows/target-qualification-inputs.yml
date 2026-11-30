@@ -1,0 +1,41 @@
+name: Target S3 qualification inputs only
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: target-inputs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: Offline contracts are never cloud acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check strict inputs and explicit NOT_RUN outcomes
+        run: |
+          python3 -B -m unittest discover -s experiments/target-s3-qualification -p 'test_*.py' -v
+          mkdir -p target
+          set +e
+          python3 -B experiments/target-s3-qualification/check_inputs.py \
+            experiments/target-s3-qualification/target-profile.example.json \
+            --output target/r6-inputs-not-run.json
+          status=$?
+          set -e
+          test "$status" -eq 2
+      - name: Retain the explicit missing-input report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: target-s3-inputs-not-run
+          path: target/r6-inputs-not-run.json
+          if-no-files-found: error
