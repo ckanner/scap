@@ -16,6 +16,7 @@ mod data_tree;
 mod group;
 mod head_publication;
 mod object_context;
+mod object_read_reuse;
 mod reclamation;
 mod request_index;
 pub use group::{
@@ -34,6 +35,7 @@ use data_tree::DataObjects;
 use format::*;
 use head_publication::{PreparedHead, PublicationDomain};
 use object_context::ObjectContext;
+use object_read_reuse::ReuseScope;
 use scap_object_sqlite::{CommitGate, GateDecision, ImageBuilder, PageBatch, SqliteWriter};
 use scap_object_store::{Condition, Objects, StoreError};
 use scap_sql::{SqlLimits, Statement, TransactionResult};
@@ -253,6 +255,18 @@ impl Database {
     }
 
     fn read_head(&self, deadline: Instant) -> Result<Snapshot, Error> {
+        self.read_head_for(deadline, None)
+    }
+
+    fn read_head_for(
+        &self,
+        deadline: Instant,
+        reuse: Option<&ReuseScope>,
+    ) -> Result<Snapshot, Error> {
+        let epoch = self.knowledge.invalidate_reuse();
+        if let Some(reuse) = reuse {
+            reuse.head_attempt(epoch);
+        }
         let object = scap_observe::measure(scap_observe::Stage::ObjectRead, || {
             self.objects
                 .get(&head_key(&self.scope), MAX_HEAD_BYTES, deadline)
@@ -378,6 +392,7 @@ impl Database {
         publication: PreparedHead,
         deadline: Instant,
     ) -> Result<(), Error> {
+        objects.close_reuse();
         scap_observe::measure(scap_observe::Stage::ManifestVerify, || {
             let maximum = head.quota.max_pages().map_err(Error::Format)?;
             // SQL commits and dependency-changing management paths retain this independent
@@ -470,6 +485,7 @@ impl Database {
             return Err(Error::Format(FormatError::Invalid));
         }
         let bytes = encode_head(head).map_err(Error::Format)?;
+        self.knowledge.invalidate_reuse();
         self.objects
             .put(&head_key(&self.scope), &bytes, Condition::Absent, deadline)
             .map_err(Error::Store)?;
@@ -913,8 +929,9 @@ impl Database {
         directory: &Path,
         deadline: Instant,
     ) -> Result<(Receipt, TransactionResult), Error> {
+        let reuse = ReuseScope::new(self.options.invocation_object_read_reuse);
         let deadline = self.options.deadline(deadline, false);
-        match self.admit(principal, identity, statements, deadline)? {
+        match self.admit(principal, identity, statements, deadline, &reuse)? {
             Admission::Existing(receipt, result) => Ok((receipt, result)),
             Admission::Fresh(context) => {
                 let mut session =
@@ -957,15 +974,16 @@ impl Database {
         identity: &Request,
         statements: &[Statement],
         deadline: Instant,
+        reuse: &ReuseScope,
     ) -> Result<Admission, Error> {
         scap_observe::measure(scap_observe::Stage::Admission, || {
             if request(identity.epoch, identity.id, principal, statements)? != *identity {
                 return Err(Error::RequestConflict);
             }
-            let base = self.read_head(deadline)?;
+            let base = self.read_head_for(deadline, Some(reuse))?;
             Self::authorize(&base.head, principal, true, true, false)?;
             Self::no_pending_owner(&base.head)?;
-            let objects = ObjectContext::from_snapshot(self, &base, deadline)?;
+            let objects = ObjectContext::from_snapshot(self, &base, deadline)?.with_reuse(reuse);
             match self.resolve(&objects, &base.head, identity, deadline)? {
                 Resolution::Committed { receipt, bytes } => {
                     return self.decode_retained_admission(receipt, &bytes);
@@ -1209,10 +1227,11 @@ impl Session {
         statements: &[Statement],
         deadline: Instant,
     ) -> Result<(Receipt, TransactionResult), Error> {
+        let reuse = ReuseScope::new(self.database.options.invocation_object_read_reuse);
         let deadline = self.database.options.deadline(deadline, false);
         match self
             .database
-            .admit(principal, identity, statements, deadline)?
+            .admit(principal, identity, statements, deadline, &reuse)?
         {
             Admission::Existing(receipt, result) => Ok((receipt, result)),
             Admission::Fresh(context) => self.execute_prepared(context, statements),

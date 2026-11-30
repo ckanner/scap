@@ -22,6 +22,7 @@ pub(super) struct PreparedHead {
     etag: String,
     deadline: Instant,
     domain: PublicationDomain,
+    knowledge: Arc<crate::object_context::Knowledge>,
 }
 
 #[derive(Clone, Copy)]
@@ -189,11 +190,13 @@ impl PreparedHead {
                 etag: base.etag.clone(),
                 deadline,
                 domain: PublicationDomain::original(&base.head),
+                knowledge: database.knowledge.clone(),
             })
         })
     }
 
     pub(super) fn publish(self) -> Result<(), Error> {
+        self.knowledge.invalidate_reuse();
         match scap_observe::measure(scap_observe::Stage::HeadCas, || {
             self.objects.put(
                 &self.key,

@@ -73,6 +73,30 @@ fn result(value: &Value) -> scap_sql::TransactionResult {
 }
 
 #[test]
+fn invocation_object_read_reuse_reaches_the_formal_engine_without_changing_original_results() {
+    let run = |enabled| {
+        let (_directory, memory, mut engine) = fixture(1, 10000);
+        engine.options.invocation_object_read_reuse = enabled;
+        active(&mut engine);
+        memory.calls.lock().unwrap().clear();
+        let original = invoke(&mut engine, action(1, "SELECT 47"));
+        let gets = memory.calls.lock().unwrap().len();
+        let before = memory.calls.lock().unwrap().len();
+        let repeated = invoke(&mut engine, action(1, "SELECT 47"));
+        assert_eq!(repeated, original);
+        assert!(
+            memory.calls.lock().unwrap().len() > before,
+            "existing identity still reads fresh authority"
+        );
+        (original, gets)
+    };
+    let (baseline, baseline_gets) = run(false);
+    let (candidate, candidate_gets) = run(true);
+    assert_eq!(candidate, baseline);
+    assert!(candidate_gets < baseline_gets);
+}
+
+#[test]
 fn reader_refreshes_a_stale_private_image_before_sql_and_preserves_fresh_authorization() {
     let (directory, memory, mut writer) = fixture(4, 10000);
     active(&mut writer);

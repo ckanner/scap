@@ -57,6 +57,9 @@ group Declined 后普通单条 fallback 必须创建全新 scope。
 结束后最后一个临时强引用才释放。关闭发生在借用中时，资格立即失效，持有者在回调
 返回/展开后释放 bytes；不能宣称仍被借用的内存已经释放。所有 arena 操作使用
 `try_lock`，嵌套占用时旁路而不等待；poison 只关闭并释放优化状态，不恢复资格。
+命中返回私有、非泛型的 `CachedBytes` guard，原 callback 仍在 ObjectContext 执行。
+guard 的 Drop 在仍持有原 mutex guard 时清除已关闭的 arena；展开异常会先永久关闭。
+这个借用 guard 的实际 `size_of` 同样纳入固定 4 KiB 元数据预留，miss 不新建分配。
 
 `Database::session` 的独立冷恢复 context、session 自恢复、lookup/query/control、
 owner recovery、snapshot、COPY/GC 与 bootstrap 不接收该能力。直接
@@ -154,8 +157,14 @@ Arc 布局必须落入 4 KiB 预留并用编译期/单位断言验证。固定 R
 Vec 一次 exact reserve 的固定工具链前提继承
 [结果容量证明](result-output-budget.md#capacity-保证的准确前提)。arena 只从空 Vec 一次
 `try_reserve_exact` 固定容量，禁止增长；在分配前决定是否满足项数和字节上限。
-分配失败或放不下即旁路优化，执行原 GET 结果，不变成业务拒绝。容量计算按实际
-Vec capacity，不能按 len 冒充容量，也不能收取 256 KiB 后另外留下元数据。
+arena reserve 失败或放不下即旁路优化，执行原 GET 结果，不变成业务拒绝。
+allocation port 返回后还必须检查实际 capacity 恰为 258,048 B 且 len 为零；较大、
+较小或非空缓冲区一律丢弃旁路，不能按 len 冒充容量或让短缓冲区在填充时增长。
+异常 port 负控必须覆盖这三个分支。事后拒绝异常容量不能替代固定工具链分配前
+requested Layout 的证明，变更工具链/allocator 时仍需重新验证。
+Arc 固定控制块的 `Arc::new` 使用标准全局分配，与既有 Rust 容器遵守相同 OOM
+行为；本方案不承诺全局 OOM 可恢复。scope 构造在 fresh HEAD/admission/SQL 之前。
+不能收取 256 KiB 后另外留下元数据。
 
 同一时刻只保留一份缓存 arena；命中借用其中的不可变 slice，不另复制 raw bytes。
 GET 原缓冲区、原 typed decode 和缓存 arena 同时存在时，arena 全额计入新增驻留。
