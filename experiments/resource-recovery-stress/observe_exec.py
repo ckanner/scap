@@ -44,6 +44,10 @@ def snapshot():
             'mountinfo': Path('/proc/self/mountinfo').read_text(),
             'mount_namespace': os.readlink('/proc/self/ns/mnt'),
             'mount_namespace_inode': os.stat('/proc/self/ns/mnt').st_ino,
+            'pid_namespace': os.readlink('/proc/self/ns/pid'),
+            'pid_namespace_inode': os.stat('/proc/self/ns/pid').st_ino,
+            'procfs_identity': {'device': os.stat('/proc/self').st_dev,
+                                'inode': os.stat('/proc/self').st_ino},
             'cwd': os.getcwd(),
             'oom_score_adj': Path('/proc/self/oom_score_adj').read_text(),
             'scheduler': os.sched_getscheduler(0), 'uid': os.getuid(), 'gid': os.getgid()}

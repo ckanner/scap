@@ -9,7 +9,44 @@ import re
 
 import spec
 from audit_common import (descriptor, digest, equal, lines, moment, only, read,
-                          require, seconds_fields, stat_fields)
+                          parse, require, seconds_fields, stat_fields)
+
+
+def process_mapping(value, proof, process, binary):
+    """Bind an actual strace target across distinct procfs mounts, never PID alone."""
+    guard = 'daemon-proc-mapping'
+    peer = {'pid': proof['reported_pid'], 'uid': proof['uid'], 'gid': proof['gid']}
+    equal(value['peer_credentials'], peer, guard, 'original Unix peer is not the exec daemon')
+    equal(process['peer_credentials'], peer, guard, 'socket receipt and target peer differ')
+    require(value['source'] == 'owned_SO_PEERCRED_and_passed_proc_fd'
+            and value['candidate'] == '/proc/' + str(peer['pid'])
+            and value['boot_id'] == proof['boot_id'], guard, 'target origin/path/boot changed')
+    namespace = {'name': proof['pid_namespace'], 'inode': proof['pid_namespace_inode']}
+    equal(value['controller_pid_namespace'], namespace, guard, 'unsupported cross-PID-namespace target')
+    require(set(value['views']) == {'passed_fd', 'controller_proc'}, guard, 'two original proc views required')
+    for view in value['views'].values():
+        require(set(view['procfs_identity']) == {'device', 'inode'}
+                and all(type(part) is int and part > 0 for part in view['procfs_identity'].values()),
+                guard, 'missing original procfs mount identity')
+        stat = stat_fields(view['stat'])
+        require(stat['pid'] == peer['pid'] and stat['start_ticks'] == stat_fields(proof['stat'])['start_ticks'],
+                guard, 'reused PID or helper substituted for the exec daemon')
+        fields = {key: item.strip() for key, item in
+                  (line.split(':', 1) for line in view['status'].splitlines() if ':' in line)}
+        require(fields['Pid'] == fields['Tgid'] == str(peer['pid'])
+                and fields['NSpid'].split() == [str(peer['pid'])]
+                and fields['Uid'].split() == [str(peer['uid'])] * 4
+                and fields['Gid'].split() == [str(peer['gid'])] * 4,
+                guard, 'raw procfs PID namespace or credentials changed')
+        equal(view['namespaces']['pid'], namespace, guard, 'target PID namespace changed')
+        equal(view['namespaces']['mnt'], {'name': proof['mount_namespace'], 'inode': proof['mount_namespace_inode']},
+              guard, 'target private mount namespace changed')
+        require(view['cgroup_membership'] == proof['cgroup_membership']
+                and view['cmdline'] == '\0'.join(proof['exec_argv']) + '\0'
+                and view['exe_sha256'] == binary['sha256'] == proof['binary_sha256'],
+                guard, 'target cgroup, original argv or executable changed')
+    equal(value['views']['passed_fd']['procfs_identity'], proof['procfs_identity'],
+          guard, 'transferred original proc directory changed')
 
 
 def command(directory, path):
@@ -205,6 +242,10 @@ def audit(directory, events, binary):
         require(0 < len(samples) <= spec.BOUNDS['samples'], 'daemon-resources', 'missing original resource sample')
         spawn = only([row for row in events if row['event'] == 'syscall_observer_spawned' and row['label'] == label],
                      'daemon-syscalls', 'original syscall observer missing')
+        mapping = parse(descriptor(directory, spawn['process_mapping']))
+        process_mapping(mapping, proof, process, binary)
+        require(moment(process) <= moment(mapping) < moment(spawn), 'daemon-proc-mapping',
+                'target mapping was not observed between original socket receipt and attach')
         attached = only([row for row in events if row['event'] == 'syscall_observer_attached' and row['label'] == label],
                         'daemon-syscalls', 'original observer never attached')
         stopped = only([row for row in events if row['event'] == 'syscall_observer_reaped' and row['label'] == label],

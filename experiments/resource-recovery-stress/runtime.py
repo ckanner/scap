@@ -11,6 +11,7 @@ import secrets
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -40,6 +41,52 @@ def start_ticks(raw):
 
 def status_fields(raw):
     return dict(line.split(':', 1) for line in raw.splitlines() if ':' in line)
+
+
+def proc_namespace(descriptor, name):
+    path = 'ns/' + name
+    return {'name': os.readlink(path, dir_fd=descriptor),
+            'inode': os.stat(path, dir_fd=descriptor).st_ino}
+
+
+def proc_view(descriptor):
+    info = os.fstat(descriptor)
+    executable = os.open('exe', os.O_RDONLY | os.O_CLOEXEC, dir_fd=descriptor)
+    with os.fdopen(executable, 'rb') as stream:
+        checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
+    return {'procfs_identity': {'device': info.st_dev, 'inode': info.st_ino},
+            'stat': proc_read(descriptor, 'stat'), 'status': proc_read(descriptor, 'status'),
+            'cmdline': proc_read(descriptor, 'cmdline'),
+            'cgroup_membership': proc_read(descriptor, 'cgroup'), 'exe_sha256': checksum,
+            'namespaces': {name: proc_namespace(descriptor, name) for name in ('pid', 'mnt')}}
+
+
+def validate_process_mapping(value, proof, binary_sha256):
+    peer = value['peer_credentials']
+    require(peer == {'pid': proof['reported_pid'], 'uid': proof['uid'], 'gid': proof['gid']},
+            'original socket peer credentials do not identify the owned daemon')
+    pid_namespace = {'name': proof['pid_namespace'], 'inode': proof['pid_namespace_inode']}
+    require(value['controller_pid_namespace'] == pid_namespace,
+            'NOT_RUN: syscall observer and daemon require the same PID namespace')
+    require(value['boot_id'] == proof['boot_id'], 'original daemon boot identity changed')
+    for view in value['views'].values():
+        fields = status_fields(view['status'])
+        require(int(view['stat'].split(' ', 1)[0]) == peer['pid']
+                and start_ticks(view['stat']) == start_ticks(proof['stat'])
+                and int(fields['Pid']) == int(fields['Tgid']) == peer['pid']
+                and fields['NSpid'].split() == [str(peer['pid'])]
+                and fields['Uid'].split() == [str(peer['uid'])] * 4
+                and fields['Gid'].split() == [str(peer['gid'])] * 4,
+                'original syscall target process identity changed')
+        require(view['namespaces']['pid'] == pid_namespace
+                and view['namespaces']['mnt'] == {'name': proof['mount_namespace'],
+                                                 'inode': proof['mount_namespace_inode']}
+                and view['cgroup_membership'] == proof['cgroup_membership']
+                and view['cmdline'] == '\0'.join(proof['exec_argv']) + '\0'
+                and view['exe_sha256'] == binary_sha256 == proof['binary_sha256'],
+                'original syscall target namespace/cgroup/executable changed')
+    require(value['views']['passed_fd']['procfs_identity'] == proof['procfs_identity'],
+            'original passed proc directory identity changed')
 
 
 def free_port():
@@ -199,11 +246,16 @@ class Daemon:
         try:
             connected, _ = channel.accept()
             with connected:
+                peer = struct.unpack('3i', connected.getsockopt(socket.SOL_SOCKET,
+                                                               socket.SO_PEERCRED, struct.calcsize('3i')))
+                self.peer_credentials = dict(zip(('pid', 'uid', 'gid'), peer))
                 raw, ancillary, flags, _ = connected.recvmsg(8192, socket.CMSG_SPACE(array.array('i').itemsize))
             require(not flags, 'truncated original process proof')
             value = json.loads(raw)
             require(value['nonce'] == self.nonce and value['record'] == str(self.preexec_path),
                     'owned process nonce/source mismatch')
+            require(value['reported_pid'] == self.peer_credentials['pid'],
+                    'NOT_RUN: original peer and exec daemon require the same PID namespace')
             descriptors = array.array('i')
             for level, kind, data in ancillary:
                 require(level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS, 'unexpected process proof ancillary')
@@ -222,7 +274,8 @@ class Daemon:
         self.pid = self.proof['reported_pid']
         self.trace.emit('daemon_proof_received', label=self.label, pid=self.pid,
                         start_ticks=start_ticks(self.proof['stat']), preexec_file=self.preexec_path.name,
-                        binary_sha256=self.proof['binary_sha256'], unit=self.unit)
+                        binary_sha256=self.proof['binary_sha256'], unit=self.unit,
+                        peer_credentials=self.peer_credentials)
         until = time.monotonic() + spec.DEADLINES['startup_ms'] / 1000
         while time.monotonic() < until:
             try:
@@ -307,12 +360,25 @@ class Daemon:
         return f'/proc/self/fd/{self.proc_fd}/{name}'
 
     def start_syscalls(self):
-        # An fd proves the daemon even across PID namespaces. strace uses this
-        # controller's PID namespace, so explicitly qualify that mapping first.
-        candidate = Path('/proc') / str(self.pid)
-        require(candidate.stat().st_ino == os.fstat(self.proc_fd).st_ino
-                and candidate.stat().st_dev == os.fstat(self.proc_fd).st_dev,
-                'NOT_RUN: syscall observer PID namespace cannot name the proven daemon')
+        # procfs directory inodes belong to a mount, not to the task globally.
+        # systemd can mount a distinct /proc in the daemon's private namespace.
+        # Bind the controller's numeric target through the original socket's
+        # kernel peer credentials, and preserve both live views for the reader.
+        candidate = Path('/proc') / str(self.peer_credentials['pid'])
+        mapping = {'source': 'owned_SO_PEERCRED_and_passed_proc_fd',
+                   'monotonic_ns': str(time.monotonic_ns()),
+                   'peer_credentials': self.peer_credentials, 'candidate': str(candidate),
+                   'boot_id': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+                   'controller_pid_namespace': {'name': os.readlink('/proc/self/ns/pid'),
+                                                'inode': os.stat('/proc/self/ns/pid').st_ino},
+                   'views': {'passed_fd': proc_view(self.proc_fd)}}
+        candidate_fd = os.open(candidate, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            mapping['views']['controller_proc'] = proc_view(candidate_fd)
+        finally:
+            os.close(candidate_fd)
+        mapping_file = persist(self.evidence / f'{self.label}.proc-mapping.json', mapping)
+        validate_process_mapping(mapping, self.proof, digest(self.server))
         initial_threads = sorted(int(name) for name in os.listdir(self.proc_fd_path('task')))
         initial_fds = {}
         for name in os.listdir(self.proc_fd_path('fd')):
@@ -330,7 +396,8 @@ class Daemon:
                                         stderr=self.syscall_stderr, start_new_session=True,
                                         preexec_fn=bound_outputs)
         self.trace.emit('syscall_observer_spawned', label=self.label, pid=self.syscall.pid, argv=argv,
-                        original_threads=initial_threads, original_fds=initial_fds)
+                        original_threads=initial_threads, original_fds=initial_fds,
+                        process_mapping=mapping_file)
         until = time.monotonic() + 5
         while time.monotonic() < until:
             fields = status_fields(proc_read(self.proc_fd, 'status'))

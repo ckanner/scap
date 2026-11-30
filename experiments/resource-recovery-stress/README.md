@@ -96,9 +96,29 @@ default-quota的完整native audit只做一次，负控上下文绑定该source/
 counterfactual报告明确不是actual数据库运行。
 
 CI 在原件和负控检查之后打包整个公开证据目录，使用 tar 保留 hard links，再用 gzip
-压缩并附 SHA-256。负控视图指向同一已审计 10 GiB image；不能直接将目录交给会展开
+压缩并按原字节顺序分成至多 64 个、每个不超过 256 MiB 的可独立下载片段。manifest 同时记录完整压缩流和每片的 SHA-256、长度、顺序及 complete 标志；下载后必须逐片校验、按 manifest 顺序连接，再校验整体 SHA-256，最后解压。中途失败或超出 16 GiB 传输上限的 manifest 明确 complete=false，不能当完整原件。
+
+失败 stderr、run/build 记录和 manifest 另存小型 diagnostics artifact；小型副本不替代原归档。每片单独上传，避免超过下载接口的 512 MiB 限制。原始 actual/evidence 预算不因此改变。负控视图指向同一已审计 10 GiB image；不能直接将目录交给会展开
 hard links 的 ZIP 上传，把一份图像复制几十次。打包在实际结束后单列，不改变任何
 业务、采样、审计预算或原始失败记录。
 
 此合同不给AWS Standard、跨AZ、设备冷缓存、主机断电、无限持续负载或生产SLO背书。
 10GiB薄worker容量与256MiB cgroup正式daemon故障是独立profile，不做交叉能力外推。
+
+
+## 首次冻结 CI 与观测器修正
+
+原 `c2c2f1d` 运行保留于
+[46483077585](https://github.com/ckanner/scap/actions/runs/46483077585)。
+permits、1 GiB capacity 和 daemon-fault 三个 job 在正式构建通过后失败。
+准备本修正时，默认 10 GiB job 仍在执行；本次推送不会取消它，也不从其他 job 推断其结果。
+
+取回的 daemon 原失败发生在故障注入前：systemd 私有 mount namespace 使用不同 procfs
+挂载，跨两个挂载比较目录 device/inode 错误地拒绝了同一个原 daemon。修正将原 Unix
+socket 的内核 SO_PEERCRED、传递的 proc FD 与两个原始 PID/starttime、PID/mount namespace、
+cgroup、argv 和 executable 视图相互绑定；仍明确拒绝跨 PID namespace 的目标。
+原 device/inode 仍入账，并要求原传递目录 FD 的身份连续。新增三十个独立绑定篡改子例均拒绝。
+
+另外两个较大原归档仍保留在上述运行中。本版将小型诊断与可无损重组的完整分块归档分开，
+使后续失败无需下载数 GiB 单 artifact 才能定位；actual 预算和验收条件保持原值。
+新源码的 actual 在完整冻结 profile 执行前仍为 NOT_RUN，合成检查与实际验收分别记录。

@@ -157,6 +157,80 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(recorded['output_capture_errors'], [])
 
 
+class ProcessMappingTests(unittest.TestCase):
+    def fixture(self):
+        stat = '20 (scapd) ' + ' '.join(['S', '10'] + ['0']*17 + ['100'] + ['0']*4)
+        status = 'Pid:\t20\nTgid:\t20\nNSpid:\t20\nUid:\t1001 1001 1001 1001\nGid:\t1001 1001 1001 1001\n'
+        namespaces = {'pid': {'name': 'pid:[2001]', 'inode': 2001},
+                      'mnt': {'name': 'mnt:[3001]', 'inode': 3001}}
+        peer = {'pid': 20, 'uid': 1001, 'gid': 1001}
+        binary = {'path': '/formal/scapd', 'sha256': 'a'*64}
+        proof = {'reported_pid': 20, 'uid': 1001, 'gid': 1001, 'boot_id': 'original-boot',
+                 'stat': stat, 'binary_sha256': binary['sha256'],
+                 'exec_argv': [binary['path'], '/evidence/original.config.json'],
+                 'pid_namespace': 'pid:[2001]', 'pid_namespace_inode': 2001,
+                 'mount_namespace': 'mnt:[3001]', 'mount_namespace_inode': 3001,
+                 'cgroup_membership': '0::/system.slice/owned.service\n',
+                 'procfs_identity': {'device': 51, 'inode': 10001}}
+        view = {'procfs_identity': copy.deepcopy(proof['procfs_identity']), 'stat': stat,
+                'status': status, 'cmdline': '\0'.join(proof['exec_argv'])+'\0',
+                'cgroup_membership': proof['cgroup_membership'], 'exe_sha256': binary['sha256'],
+                'namespaces': copy.deepcopy(namespaces)}
+        mapping = {'source': 'owned_SO_PEERCRED_and_passed_proc_fd', 'candidate': '/proc/20',
+                   'boot_id': proof['boot_id'], 'peer_credentials': copy.deepcopy(peer),
+                   'controller_pid_namespace': copy.deepcopy(namespaces['pid']),
+                   'views': {'passed_fd': copy.deepcopy(view), 'controller_proc': copy.deepcopy(view)}}
+        mapping['views']['controller_proc']['procfs_identity'] = {'device': 26, 'inode': 20002}
+        return mapping, proof, {'peer_credentials': peer}, binary
+
+    def test_distinct_procfs_mounts_keep_exact_original_task_binding(self):
+        mapping, proof, process, binary = self.fixture()
+        self.assertNotEqual(mapping['views']['passed_fd']['procfs_identity'],
+                            mapping['views']['controller_proc']['procfs_identity'])
+        runtime.validate_process_mapping(mapping, proof, binary['sha256'])
+        audit_kernel.process_mapping(mapping, proof, process, binary)
+
+    def test_peer_starttime_namespace_credentials_cgroup_argv_and_exe_cannot_change(self):
+        changes = [lambda value: value['peer_credentials'].update(pid=21),
+                   lambda value: value['peer_credentials'].update(uid=1002),
+                   lambda value: value['peer_credentials'].update(gid=1002),
+                   lambda value: value.update(boot_id='different-boot'),
+                   lambda value: value['controller_pid_namespace'].update(inode=2002),
+                   lambda value: value['views']['passed_fd']['procfs_identity'].update(inode=10002)]
+        for name in ('passed_fd', 'controller_proc'):
+            def at(function, key=name):
+                return lambda value: function(value['views'][key])
+            changes += [at(lambda view: view.update(stat=view['stat'].replace('100', '101'))),
+                        at(lambda view: view.update(stat=view['stat'].replace('20 (scapd)', '21 (scapd)'))),
+                        at(lambda view: view.update(status=view['status'].replace('Pid:\t20', 'Pid:\t21'))),
+                        at(lambda view: view.update(status=view['status'].replace('Tgid:\t20', 'Tgid:\t21'))),
+                        at(lambda view: view.update(status=view['status'].replace('NSpid:\t20', 'NSpid:\t20 1'))),
+                        at(lambda view: view.update(status=view['status'].replace('Uid:\t1001', 'Uid:\t1002'))),
+                        at(lambda view: view.update(status=view['status'].replace('Gid:\t1001', 'Gid:\t1002'))),
+                        at(lambda view: view['namespaces']['pid'].update(inode=2002)),
+                        at(lambda view: view['namespaces']['mnt'].update(inode=3002)),
+                        at(lambda view: view.update(cgroup_membership='0::/another.service\n')),
+                        at(lambda view: view.update(cmdline='/formal/scapd\0/different.config.json\0')),
+                        at(lambda view: view.update(exe_sha256='b'*64))]
+        for index, change in enumerate(changes):
+            with self.subTest(binding=index):
+                mapping, proof, process, binary = self.fixture(); change(mapping)
+                with self.assertRaises(ValueError): runtime.validate_process_mapping(mapping, proof, binary['sha256'])
+                with self.assertRaises(audit.Rejected) as caught:
+                    audit_kernel.process_mapping(mapping, proof, process, binary)
+                self.assertEqual(caught.exception.guard, 'daemon-proc-mapping')
+
+    def test_reader_rejects_missing_view_wrong_source_and_receipt_peer(self):
+        for change in (lambda value: value['views'].pop('controller_proc'),
+                       lambda value: value.update(candidate='/proc/21'),
+                       lambda value: value.update(source='guessed_PID'),
+                       lambda value: value['views']['controller_proc'].update(procfs_identity={})):
+            mapping, proof, process, binary = self.fixture(); change(mapping)
+            with self.assertRaises(audit.Rejected): audit_kernel.process_mapping(mapping, proof, process, binary)
+        mapping, proof, process, binary = self.fixture(); process['peer_credentials']['pid'] = 21
+        with self.assertRaises(audit.Rejected): audit_kernel.process_mapping(mapping, proof, process, binary)
+
+
 class SamplingTests(unittest.TestCase):
     @staticmethod
     def sample(second, *, state='S', pid=20, ticks=100, measured=True):

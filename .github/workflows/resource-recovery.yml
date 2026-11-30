@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: resource-recovery-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve the complete original run when a reviewed fix is pushed.
+  cancel-in-progress: false
 
 jobs:
   actual:
@@ -98,20 +99,624 @@ jobs:
             "$RUNNER_TEMP/scap-recovery-evidence/run" \
             --output "$RUNNER_TEMP/scap-recovery-evidence/counterfactuals" \
             > "$RUNNER_TEMP/scap-recovery-evidence/independent-controls.json"
-      - name: Package originals and counterfactuals without expanding hard links
+      - name: Keep bounded failure diagnostics independently downloadable
         if: always()
         run: |
-          mkdir -p "$RUNNER_TEMP/scap-recovery-public"
+          python3 -B experiments/resource-recovery-stress/package_evidence.py diagnostics \
+            "$RUNNER_TEMP/scap-recovery-evidence" "$RUNNER_TEMP/scap-recovery-diagnostics"
+      - name: Package originals without expanding hard links
+        if: always()
+        run: |
+          set +e
+          set -uo pipefail
           tar -cf - -C "$RUNNER_TEMP/scap-recovery-evidence" . \
-            | gzip -1 > "$RUNNER_TEMP/scap-recovery-public/scap-recovery-evidence.tar.gz"
-          cd "$RUNNER_TEMP/scap-recovery-public"
-          sha256sum scap-recovery-evidence.tar.gz > scap-recovery-evidence.tar.gz.sha256
-      - name: Retain original successes, NOT_RUN and failures
+            | gzip -1 \
+            | python3 -B experiments/resource-recovery-stress/package_evidence.py partition \
+                "$RUNNER_TEMP/scap-recovery-public" \
+                > "$RUNNER_TEMP/scap-recovery-diagnostics/archive-result.json"
+          archive_exit=$?
+          python3 -B experiments/resource-recovery-stress/package_evidence.py seal \
+            "$RUNNER_TEMP/scap-recovery-public" "$archive_exit" \
+            > "$RUNNER_TEMP/scap-recovery-diagnostics/archive-result.json"
+          seal_exit=$?
+          if [ "$archive_exit" -ne 0 ]; then exit "$archive_exit"; fi
+          exit "$seal_exit"
+      - name: Report exact fragment count even after a failed producer
+        id: archive
+        if: always()
+        run: |
+          python3 - <<'PYCODE'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ['RUNNER_TEMP']) / 'scap-recovery-public/manifest.json'
+          count = len(json.loads(path.read_text())['chunks']) if path.is_file() else 0
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write(f'chunks={count}\n')
+          PYCODE
+      - name: Retain diagnostics and ordered complete-transfer manifest
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: resource-recovery-${{ matrix.profile }}-evidence
-          path: ${{ runner.temp }}/scap-recovery-public
+          name: resource-recovery-${{ matrix.profile }}-diagnostics
+          path: |
+            ${{ runner.temp }}/scap-recovery-diagnostics
+            ${{ runner.temp }}/scap-recovery-public/manifest.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-000
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 0 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-000
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-000
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-001
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 1 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-001
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-001
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-002
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 2 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-002
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-002
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-003
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 3 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-003
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-003
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-004
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 4 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-004
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-004
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-005
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 5 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-005
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-005
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-006
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 6 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-006
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-006
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-007
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 7 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-007
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-007
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-008
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 8 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-008
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-008
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-009
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 9 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-009
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-009
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-010
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 10 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-010
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-010
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-011
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 11 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-011
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-011
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-012
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 12 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-012
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-012
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-013
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 13 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-013
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-013
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-014
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 14 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-014
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-014
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-015
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 15 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-015
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-015
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-016
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 16 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-016
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-016
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-017
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 17 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-017
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-017
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-018
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 18 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-018
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-018
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-019
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 19 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-019
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-019
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-020
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 20 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-020
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-020
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-021
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 21 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-021
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-021
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-022
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 22 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-022
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-022
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-023
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 23 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-023
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-023
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-024
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 24 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-024
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-024
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-025
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 25 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-025
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-025
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-026
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 26 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-026
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-026
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-027
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 27 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-027
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-027
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-028
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 28 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-028
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-028
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-029
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 29 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-029
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-029
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-030
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 30 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-030
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-030
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-031
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 31 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-031
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-031
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-032
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 32 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-032
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-032
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-033
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 33 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-033
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-033
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-034
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 34 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-034
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-034
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-035
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 35 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-035
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-035
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-036
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 36 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-036
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-036
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-037
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 37 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-037
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-037
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-038
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 38 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-038
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-038
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-039
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 39 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-039
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-039
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-040
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 40 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-040
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-040
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-041
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 41 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-041
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-041
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-042
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 42 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-042
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-042
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-043
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 43 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-043
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-043
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-044
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 44 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-044
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-044
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-045
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 45 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-045
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-045
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-046
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 46 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-046
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-046
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-047
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 47 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-047
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-047
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-048
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 48 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-048
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-048
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-049
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 49 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-049
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-049
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-050
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 50 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-050
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-050
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-051
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 51 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-051
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-051
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-052
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 52 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-052
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-052
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-053
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 53 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-053
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-053
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-054
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 54 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-054
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-054
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-055
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 55 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-055
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-055
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-056
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 56 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-056
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-056
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-057
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 57 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-057
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-057
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-058
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 58 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-058
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-058
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-059
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 59 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-059
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-059
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-060
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 60 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-060
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-060
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-061
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 61 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-061
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-061
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-062
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 62 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-062
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-062
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain original archive chunk-063
+        if: ${{ always() && fromJSON(steps.archive.outputs.chunks || '0') > 63 }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: resource-recovery-${{ matrix.profile }}-chunk-063
+          path: ${{ runner.temp }}/scap-recovery-public/chunk-063
           compression-level: 0
           if-no-files-found: error
           retention-days: 14
