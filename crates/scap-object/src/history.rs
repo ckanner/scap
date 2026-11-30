@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::format::{digest, hash_valid, FormatError, Scope, MAX_PAGES, PAGE_SIZE};
+use crate::format::{digest, hash_valid, FormatError, Head, Scope, MAX_PAGES, PAGE_SIZE};
 
 pub const MAX_HISTORY_BYTES: usize = 4096;
 pub const MAX_TIME_SOURCE_BYTES: usize = 256;
@@ -13,6 +13,22 @@ pub const MAX_BRANCH_BYTES: usize = 32 * 1024;
 pub const MAX_ROOT_BYTES: usize = 32 * 1024;
 pub const MAX_HISTORY_BUFFER_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_HISTORY_MEMBERS: usize = 64;
+
+pub(crate) fn present_history<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<History>>, D::Error> {
+    Option::<History>::deserialize(deserializer).map(Some)
+}
+
+/// HEAD11's first integration slice preserves an explicit null. Non-null history
+/// stays closed until the complete COPY/GC cursor and append consumers exist.
+pub(crate) fn validate_head(head: &Head) -> Result<(), FormatError> {
+    if head.format == 11 {
+        valid(head.history == Some(None))
+    } else {
+        valid(head.history.is_none())
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Layout {
@@ -510,6 +526,14 @@ pub enum HistoryIndex {
 }
 
 impl HistoryIndex {
+    pub(crate) fn maximum_frame_bytes(&self) -> usize {
+        match self {
+            Self::Leaf { .. } => MAX_LEAF_BYTES,
+            Self::Branch { .. } => MAX_BRANCH_BYTES,
+            Self::Root { .. } => MAX_ROOT_BYTES,
+        }
+    }
+
     pub fn identity(&self) -> (u32, u64, u32, u32, u8) {
         match self {
             Self::Leaf {
@@ -566,11 +590,7 @@ impl HistoryIndex {
         let (version, epoch, capacity, coordinate, level) = self.identity();
         let geometry = layout(capacity)?;
         valid(version == 1 && epoch != 0)?;
-        let limit = if level == 0 {
-            MAX_LEAF_BYTES
-        } else {
-            MAX_BRANCH_BYTES
-        };
+        let limit = self.maximum_frame_bytes();
         valid(self.frame_bytes(scope)? <= limit)?;
         match self {
             Self::Leaf { entries, .. } => {
@@ -606,6 +626,10 @@ impl HistoryIndex {
                             capacity.min(1024),
                             leaves + 1,
                             leaves as u64 * MAX_LEAF_BYTES as u64 + MAX_BRANCH_BYTES as u64,
+                        )?;
+                        valid(
+                            child.summary.nodes >= 2
+                                && child.summary.nodes <= child.summary.count + 1,
                         )?;
                         valid(
                             ((child.summary.min_sequence & (capacity as u64 - 1)) >> 10)

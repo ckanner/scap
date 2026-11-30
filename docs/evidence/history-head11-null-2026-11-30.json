@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "stage": "R5-H1-HEAD11-NULL-CODEC",
+  "date": "2026-11-30",
+  "timezone": "America/New_York",
+  "parent_commit": "8f6bfa45a2ed98e016b448b93a95b1263325b66b",
+  "head10_dependency": "4eb58f24e49e02d8a3bb5622895d29537572cc28",
+  "source_files": [
+    {
+      "path": "contracts/design-contract.json",
+      "sha256": "9d0f9d7fe8a26a672b85e68044b4a76483756c87d6fb75b0f7f401fda705523d",
+      "bytes": 1853
+    },
+    {
+      "path": "crates/scap-object/src/closure_tests.rs",
+      "sha256": "8d584aacca346388a21ce19fea0d2aeecb1d58408f1c6f06fd847a372cb02a56",
+      "bytes": 56523
+    },
+    {
+      "path": "crates/scap-object/src/format.rs",
+      "sha256": "b0a5f47d7533b50d229a45b7709321925def65ee69ac9eea0103fb7e3a844027",
+      "bytes": 27750
+    },
+    {
+      "path": "crates/scap-object/src/format_tests.rs",
+      "sha256": "bd68df527e597ba9460948228822655138cad8a5400188578295790620c77a65",
+      "bytes": 49443
+    },
+    {
+      "path": "crates/scap-object/src/head_publication.rs",
+      "sha256": "16d55ee2b92c41a76a7e10839ce5e7987acfd191b57542d48c08168b26d10003",
+      "bytes": 7981
+    },
+    {
+      "path": "crates/scap-object/src/history.rs",
+      "sha256": "99bf8ee15fcb0382221da93d5f6d0cfd37b674c548c7bc05f3c0ec370a31d1df",
+      "bytes": 23168
+    },
+    {
+      "path": "crates/scap-object/src/history_tests.rs",
+      "sha256": "02442b87c144090727448003f73aa06dbce89cb1722d5a490b762763fc63617a",
+      "bytes": 30901
+    },
+    {
+      "path": "crates/scap-object/src/lib.rs",
+      "sha256": "959c871d78988f69e1246c1e556b1d1e9a477af1f65477d4dff8c2a794b850d3",
+      "bytes": 44733
+    },
+    {
+      "path": "crates/scap-object/src/maintenance_control.rs",
+      "sha256": "e37be4c8c63aa60eab9fe0d166d08765c6eba83e9a1ede1cb0b2b8d178b5fd2d",
+      "bytes": 12769
+    },
+    {
+      "path": "crates/scap-object/src/maintenance_validation.rs",
+      "sha256": "e7bcb03d4ab93bcd1082dde9cb936a4bc339561d6e7bf810be77367f4c4e315a",
+      "bytes": 18520
+    },
+    {
+      "path": "crates/scap-object/src/object_frame.rs",
+      "sha256": "2508d082a1e227639214a1888d0e28ec925b9c2c7c5f5dd215d044d01b808889",
+      "bytes": 4646
+    },
+    {
+      "path": "crates/scap-object/src/snapshot_format.rs",
+      "sha256": "6c935d9ae30e583f9da33549a886439656f26aeb6ad1467edf4a18a14721e655",
+      "bytes": 7418
+    },
+    {
+      "path": "crates/scap-object/src/storage.rs",
+      "sha256": "ac5f476db4c6bfc23247ab107cc090df9dda54bc59c83633c987253c17a6338a",
+      "bytes": 8510
+    },
+    {
+      "path": "crates/scap-service/src/wire/tests.rs",
+      "sha256": "0955a02b9876ebdae59d46506d346ceeaa55e09c59eebae728d0c95d31d0f38d",
+      "bytes": 25744
+    },
+    {
+      "path": "scripts/check_repo.py",
+      "sha256": "4aea2d98ba11b6fcd15e0982cd6a85f2132720812a5eae52986359165c884785",
+      "bytes": 14964
+    },
+    {
+      "path": "sdk/node/src/client.d.ts",
+      "sha256": "ab3972660b4b530f5c1d7f845baa428bf4a57121da8684e3047b445d8d6207ea",
+      "bytes": 49220
+    },
+    {
+      "path": "sdk/node/src/maintenance_controller.js",
+      "sha256": "4c5bf635cb9b1345d1beff392806366f563660d20cacee39f3db40d42cd2d493",
+      "bytes": 13033
+    },
+    {
+      "path": "sdk/node/src/maintenance_wire.js",
+      "sha256": "08b5f80d510622d663be9fe7a674d29cc3534ce6c588ab6aee9770f33541e176",
+      "bytes": 9899
+    },
+    {
+      "path": "sdk/node/test/maintenance.test.js",
+      "sha256": "13e8cddf43cc3767bab213e19ee8ded04123d59ce11f20b888445676f41d6ed2",
+      "bytes": 7794
+    },
+    {
+      "path": "sdk/node/test/maintenance_controller.test.js",
+      "sha256": "b937aa97c2b642e3513a0d54514fea2122075ee0357b34f7300be3d63a764ae1",
+      "bytes": 29635
+    },
+    {
+      "path": "tests/tooling/test_check_repo.py",
+      "sha256": "bd4cd3f9add9221b30dc1423a28db52c2e1d9e77e94760b59311da645de79791",
+      "bytes": 26054
+    }
+  ],
+  "checks": [
+    {
+      "name": "core_service_unit",
+      "status": "PASS",
+      "log": "r5-head11-core-service-unit-01.log",
+      "sha256": "573e25cbdc3ebf1bc8c7a5a5699a6f7602507c2507339d90693ccf2ff1baa132",
+      "bytes": 97142
+    },
+    {
+      "name": "sdk_unit_and_exact_coverage",
+      "status": "PASS",
+      "log": "r5-head11-sdk-unit-01.log",
+      "sha256": "b8833631a12f4569e85e11045e750ddadfc21c2b9266b53116f750251f558096",
+      "bytes": 65145
+    },
+    {
+      "name": "typescript",
+      "status": "PASS",
+      "log": "r5-head11-sdk-types-01.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "name": "tooling_unit_and_exact_coverage",
+      "status": "PASS",
+      "log": "r5-head11-tooling-unit-01.log",
+      "sha256": "5be7ab9c74c98967df603a8e98a07e23287214b2ee6ff7af9f4a72ff67d2c384",
+      "bytes": 763
+    },
+    {
+      "name": "strict_clippy",
+      "status": "PASS",
+      "log": "r5-head11-clippy-02.log",
+      "sha256": "e52cf46be7cc98edd7e1f2da97df20d78583dd18f4416ecb6cf027a2eaf76530",
+      "bytes": 608
+    },
+    {
+      "name": "format",
+      "status": "PASS",
+      "log": "r5-head11-fmt-03.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "name": "repository_check",
+      "status": "PASS",
+      "log": "r5-head11-repo-02.log",
+      "sha256": "79ae58deb3ef744ce5a72362b808804ec12f03ffb5ef37775e2a860f8aae3374",
+      "bytes": 137
+    }
+  ],
+  "unit_scope": {
+    "core": 555,
+    "service": 354,
+    "daemon": 1,
+    "failed": 0,
+    "whole_workspace_result": "NOT_RUN",
+    "sdk": 238,
+    "sdk_production_modules_exact": 28,
+    "tooling": 80,
+    "tooling_statements": 424,
+    "tooling_branches": 190
+  },
+  "coverage": "RUST_EXACT_NOT_RUN",
+  "actual": "NOT_RUN",
+  "enabled_nonnull_history": false,
+  "head11_acceptance": "REQUIRED_NULL_ONLY",
+  "post_unit_nonbehavioral_changes": [
+    "Clippy equivalent range pattern 9..=11",
+    "rustfmt of root child-summary validation"
+  ],
+  "retained_failed_checks": [
+    "r5-head11-clippy-01.log",
+    "r5-head11-fmt-02.log"
+  ],
+  "remaining": [
+    "bounded index I/O and cursor",
+    "COPY/GC live history closure",
+    "typed history management capabilities",
+    "H2 ordinary/group atomic append and selection",
+    "H3 independent S1/S2 restoration",
+    "H4 qualified time source and UTC selection",
+    "H5 actual multi-round composition"
+  ]
+}

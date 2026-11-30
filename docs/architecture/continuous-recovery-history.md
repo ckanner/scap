@@ -443,9 +443,9 @@ CBU、revoke/trim/pin、COPY/GC 与合格时钟源故障证据。下一步先在
 
 [history.rs](../../crates/scap-object/src/history.rs) 已实现有界的 history slot、publication、
 Anchor/Commit、时间证据、三层 index 节点和 summary 类型，以及显式域分离的政策、
-成员、publication 摘要。该模块只验证值，不提供 authority、保留 pin、S3 I/O 或数据库
-升级入口；正式 `Payload` 和 HEAD 解码仍只接受已有格式，因此不会在闭包消费者完成
-之前允许持久化不受保护的历史。
+成员、publication 摘要。`8f6bfa4` 中该模块只验证值，不提供 authority、保留 pin、S3 I/O 或数据库
+升级入口；该历史切片尚未接入正式 `Payload` 和 HEAD 解码。下一切片的变化另记于 6.3，
+闭包消费者完成之前仍不会允许持久化不受保护的历史。
 
 11 项定向 Rust 单位验证所有支持的容量、196608/136347648-byte 保留界、最大 1508-byte
 条目及完整 frame 大小、wrap 后的物理槽位顺序、group 成员身份与 source revision、
@@ -455,3 +455,28 @@ Anchor/Commit、时间证据、三层 index 节点和 summary 类型，以及显
 
 这仍是 **H1 PARTIAL**：四维精确覆盖尚未运行，正式对象编码、HEAD11 全消费者、
 bounded index I/O、COPY/GC 闭包和管理 capability 尚未完成。H2–H5 尚未实现/运行。
+
+
+### 6.3 H1 第二阶段：正式 codec 与 HEAD11 空历史兼容
+
+正式 `Payload::HistoryIndex` 已接入 `SCAPOBJ2` codec。除严格字段、坐标、摘要和序列
+检查外，decoder 对**实际接收 frame 字节数**施加每层 32/64 KiB 上限，不能用重新编码
+后的较短 JSON 绕过空白填充的内存界；非 chunk 的 raw body 仍必须为空。
+
+HEAD11 必须显式携带 `history:null`；HEAD6–10 必须省略 history 字段。当前 decoder
+仍拒绝 HEAD11 非空历史，没有数据库升级或历史启用入口。COPY basis 保留字段的
+缺席/null 区别；普通、owner、snapshot、维护、technical、group 与 restore 的共同
+`PreparedHead` 边界禁止降级格式或私自改动 history。维护重配保留 HEAD11，清理余量
+函数为未来非空 history 预留一次 abandon serial。SDK 的状态与 controller 接受格式 11，
+版本 12 继续拒绝；机器合同和仓库检查同步更新。
+
+本阶段通过 555 项核心、354 项 service、1 项 daemon 单位；238 项 SDK 单位和全部
+28 个生产 JS 模块的精确单位覆盖；80 项 tooling 单位及 424 statements / 190 branches
+全覆盖；严格 Clippy、TypeScript、格式与仓库检查。保留原 Clippy 的等价 range 风格
+失败和 rustfmt 差异，修正后的检查单独记录。源码与原日志摘要见
+[阶段凭证](../evidence/history-head11-null-2026-11-30.json)。Rust 四维精确覆盖与本阶段
+native/S3 actual 仍为 NOT_RUN；这些单位不代表完整历史验收。
+
+H1 仍待有界 index I/O、完整 cold/COPY/GC cursor 和 typed 管理 capability。随后按
+H2–H5 接通普通/group append、sequence/S1/S2 恢复和受信时间源；它们不由空历史
+兼容检查代替。

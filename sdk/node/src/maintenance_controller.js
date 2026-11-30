@@ -33,7 +33,7 @@ export class MaintenanceDriver {
    */
   allowsTerminal(observation, current) {
     const slot = current.maintenance, input = observation.prepared.input;
-    if (current.head_format !== 10 || slot === null || slot.pending !== null ||
+    if (![10, 11].includes(current.head_format) || slot === null || slot.pending !== null ||
       !this.#configuration.lineage.some((item) => item.digest === slot.policy_digest) ||
       !['active', 'aborted'].includes(observation.state) || observation.accepted === null ||
       !isDeepStrictEqual(observation.accepted, current.status.owner_plan) ||

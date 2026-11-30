@@ -391,7 +391,7 @@ export interface MaintenanceSlot {
 export interface MaintenanceStatus {
   readonly version: 1;
   readonly status: DatabaseStatus;
-  readonly head_format: 6 | 7 | 8 | 9 | 10;
+  readonly head_format: 6 | 7 | 8 | 9 | 10 | 11;
   readonly current_window: MaintenanceWindow;
   readonly windows: readonly MaintenanceWindow[];
   readonly snapshots: {
@@ -400,7 +400,7 @@ export interface MaintenanceStatus {
     readonly gross_logical_bytes: Decimal;
     readonly limits: SnapshotLimits | null;
   };
-  /** Required and non-null for HEAD10; null for HEAD6–9. Observation only. */
+  /** Required and non-null for HEAD10–11; null for HEAD6–9. Observation only. */
   readonly maintenance: MaintenanceSlot | null;
 }
 

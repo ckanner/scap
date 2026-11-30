@@ -86,7 +86,7 @@ impl GcCursor {
 }
 
 pub(crate) fn validate_head(head: &Head) -> Result<(), FormatError> {
-    if head.format != 10 {
+    if !matches!(head.format, 10 | 11) {
         return valid(head.maintenance.is_none());
     }
     let slot = head.maintenance.as_ref().ok_or(FormatError::Invalid)?;
@@ -363,7 +363,7 @@ impl OriginalWork {
 
 /// Existing finite S1 cleanup semantics remain unchanged before HEAD10.
 pub(crate) fn room(head: &Head) -> bool {
-    if head.format != 10 {
+    if !matches!(head.format, 10 | 11) {
         return true;
     }
     let Some(slot) = &head.maintenance else {
@@ -426,7 +426,13 @@ pub(crate) fn room(head: &Head) -> bool {
     let independent_owner = u64::from(owner_pending && !managed_owner);
     let deletion = u64::from(head.lifecycle != Lifecycle::Deleted);
     let retirement = 2 * u64::from(head.storage.terminal.is_none());
-    let serials = phase_serials + 2 * future_points + independent_owner + deletion + retirement;
+    let history_abandon = u64::from(head.history.as_ref().is_some_and(Option::is_some));
+    let serials = phase_serials
+        + 2 * future_points
+        + independent_owner
+        + deletion
+        + retirement
+        + history_abandon;
     let revisions = phase_revisions + independent_owner + deletion;
     head.head_serial.checked_add(serials).is_some()
         && head.revision.checked_add(revisions).is_some()

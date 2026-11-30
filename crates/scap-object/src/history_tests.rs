@@ -697,3 +697,203 @@ fn full_maximal_wire_width_includes_scope_tags_and_twenty_byte_frame() {
     assert!(serde_json::to_vec(&history()).unwrap().len() <= MAX_HISTORY_BYTES);
     assert!(serde_json::to_vec(&source()).unwrap().len() <= MAX_TIME_SOURCE_BYTES);
 }
+
+#[test]
+fn head11_requires_history_null_and_all_head10_fields_without_enabling_history() {
+    use crate::format::{decode_head, encode_head};
+    let (_, _, mut head) = crate::maintenance::tests::configured();
+    let legacy = encode_head(&head).unwrap();
+    assert!(!serde_json::from_slice::<Value>(&legacy)
+        .unwrap()
+        .as_object()
+        .unwrap()
+        .contains_key("history"));
+    head.format = 11;
+    head.history = Some(None);
+    let bytes = encode_head(&head).unwrap();
+    assert_eq!(decode_head(&bytes, &head.scope).unwrap(), head);
+    let wire: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(wire["history"], Value::Null);
+    for field in [
+        "history",
+        "maintenance",
+        "snapshots",
+        "snapshot_limits",
+        "restore_origin",
+    ] {
+        let mut bad = wire.clone();
+        bad.as_object_mut().unwrap().remove(field);
+        assert!(decode_head(&serde_json::to_vec(&bad).unwrap(), &head.scope).is_err());
+    }
+    let mut bad = wire.clone();
+    bad["history"] = serde_json::to_value(history()).unwrap();
+    assert!(decode_head(&serde_json::to_vec(&bad).unwrap(), &head.scope).is_err());
+    let mut bad = wire;
+    bad["format"] = json!(10);
+    assert!(decode_head(&serde_json::to_vec(&bad).unwrap(), &head.scope).is_err());
+    head.maintenance = None;
+    assert!(encode_head(&head).is_err());
+}
+
+#[test]
+fn ordinary_publication_and_copy_basis_preserve_exact_history_presence() {
+    use crate::format::CopyBasis;
+    use crate::head_publication::PreparedHead;
+    use crate::tests::deadline;
+    let (_, database, mut head) = crate::maintenance::tests::configured();
+    head.format = 11;
+    head.history = Some(None);
+    let base = crate::Snapshot {
+        head,
+        etag: "\"original-head\"".into(),
+    };
+    let captured = CopyBasis::capture(&base.head);
+    assert!(captured.matches(&base.head));
+    assert_eq!(
+        serde_json::to_value(&captured).unwrap()["history"],
+        Value::Null
+    );
+    let mut absent = captured.clone();
+    absent.history = None;
+    assert!(!absent.matches(&base.head));
+    let mut next = base.head.clone();
+    next.head_serial += 1;
+    PreparedHead::new(&database, &base, &next, deadline()).unwrap();
+    next.history = None;
+    assert!(PreparedHead::new(&database, &base, &next, deadline()).is_err());
+    next.format = 10;
+    assert!(PreparedHead::new(&database, &base, &next, deadline()).is_err());
+    next.format = 11;
+    next.history = Some(Some(history()));
+    assert!(PreparedHead::new(&database, &base, &next, deadline()).is_err());
+    let mut changed = base.head.clone();
+    changed.history = Some(Some(history()));
+    assert!(!captured.matches(&changed));
+}
+
+#[test]
+fn head11_maintenance_reconfiguration_preserves_format_and_snapshot_family() {
+    use crate::maintenance::{ConfigureMaintenance, MaintenanceAdoption};
+    use crate::tests::{deadline, replace_head};
+    let (objects, database, _) = crate::maintenance::tests::configured();
+    replace_head(&objects, &database, |head| {
+        head.format = 11;
+        head.history = Some(None);
+    });
+    let before = database.maintenance_status(7, deadline()).unwrap();
+    let configured = database
+        .maintenance_configure(
+            7,
+            &ConfigureMaintenance {
+                expected_head_serial: before.head_serial,
+                expected_policy_epoch: Some(before.maintenance.as_ref().unwrap().policy_epoch),
+                policy: crate::maintenance::tests::policy(),
+                enabled: true,
+                initial_snapshot_limits: None,
+                adoption: MaintenanceAdoption::None {},
+            },
+            deadline(),
+        )
+        .unwrap();
+    assert_eq!(configured.format, 11);
+    assert_eq!(configured.history, Some(None));
+    assert_eq!(configured.snapshots, before.snapshots);
+    assert_eq!(configured.snapshot_limits, before.snapshot_limits);
+    let paused = database
+        .maintenance_pause(
+            7,
+            configured.head_serial,
+            configured.maintenance.as_ref().unwrap().policy_epoch,
+            deadline(),
+        )
+        .unwrap();
+    assert_eq!(paused.format, 11);
+    assert_eq!(paused.history, Some(None));
+    assert!(!paused.maintenance.as_ref().unwrap().enabled);
+    assert_eq!(database.maintenance_status(7, deadline()).unwrap(), paused);
+}
+
+#[test]
+fn head11_cleanup_room_adds_exactly_one_future_abandon_to_maintenance_debt() {
+    let (_, _, mut head) = crate::maintenance::tests::configured();
+    head.format = 11;
+    head.history = Some(None);
+    head.head_serial = u64::MAX - 3;
+    assert!(crate::maintenance_validation::room(&head));
+    head.history = Some(Some(history()));
+    assert!(!crate::maintenance_validation::room(&head));
+    head.head_serial -= 1;
+    assert!(crate::maintenance_validation::room(&head));
+    // The room calculation can reserve for future consumers, but this stage
+    // still refuses non-null history at the authoritative HEAD decoder.
+    assert!(head.validate().is_err());
+}
+
+fn history_frame(metadata: &[u8], raw: &[u8]) -> Vec<u8> {
+    let mut frame = b"SCAPOBJ2".to_vec();
+    frame.extend_from_slice(&(metadata.len() as u32).to_le_bytes());
+    frame.extend_from_slice(&(raw.len() as u64).to_le_bytes());
+    frame.extend_from_slice(metadata);
+    frame.extend_from_slice(raw);
+    frame
+}
+
+#[test]
+fn formal_history_frames_roundtrip_and_bound_the_original_padded_json() {
+    use crate::format::{decode_object, encode_object, Envelope, Payload};
+    let leaf = HistoryIndex::Leaf {
+        version: 1,
+        epoch: 3,
+        capacity: 64,
+        coordinate: 0,
+        entries: vec![anchor()],
+    };
+    let HistoryIndex::Branch { mut children, .. } = branch() else {
+        unreachable!()
+    };
+    children[0].summary.nodes = 2;
+    let root = HistoryIndex::Root {
+        version: 1,
+        epoch: 3,
+        capacity: 64,
+        coordinate: 0,
+        children,
+    };
+    for index in [leaf, branch(), root] {
+        let maximum = index.maximum_frame_bytes();
+        let expected_bytes = index.frame_bytes(&scope()).unwrap();
+        let envelope = Envelope {
+            format: 2,
+            scope: scope(),
+            payload: Payload::HistoryIndex(index),
+        };
+        let encoded = encode_object(&envelope).unwrap();
+        assert_eq!(encoded.len(), expected_bytes);
+        assert_eq!(
+            decode_object(&encoded, &scope(), &digest(&encoded)).unwrap(),
+            envelope
+        );
+        let mut metadata = serde_json::to_vec(&envelope).unwrap();
+        metadata.resize(maximum - 20, b' ');
+        let padded = history_frame(&metadata, &[]);
+        assert_eq!(
+            decode_object(&padded, &scope(), &digest(&padded)).unwrap(),
+            envelope
+        );
+        metadata.push(b' ');
+        let oversized = history_frame(&metadata, &[]);
+        assert!(decode_object(&oversized, &scope(), &digest(&oversized)).is_err());
+        let with_raw = history_frame(&serde_json::to_vec(&envelope).unwrap(), b"unexpected-raw");
+        assert!(decode_object(&with_raw, &scope(), &digest(&with_raw)).is_err());
+    }
+    let mut invalid = branch();
+    if let HistoryIndex::Branch { epoch, .. } = &mut invalid {
+        *epoch = 0;
+    }
+    assert!(encode_object(&Envelope {
+        format: 2,
+        scope: scope(),
+        payload: Payload::HistoryIndex(invalid)
+    })
+    .is_err());
+}

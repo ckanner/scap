@@ -62,7 +62,7 @@ impl Database {
                 return Err(Error::Limit);
             }
         }
-        next.format = 10;
+        next.format = next.format.max(10);
         next.maintenance = Some(Maintenance {
             version: 1,
             policy_epoch,
