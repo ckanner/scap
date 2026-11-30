@@ -2,10 +2,14 @@
 
 pub mod catalogue;
 pub mod format;
+pub mod maintenance;
 pub mod options;
 pub mod owner;
 pub mod snapshot;
 
+mod maintenance_canonical;
+mod maintenance_format;
+mod maintenance_validation;
 mod owner_format;
 mod restore_format;
 mod snapshot_format;
@@ -237,6 +241,7 @@ impl Database {
     }
 
     fn legacy_owner(head: &Head) -> Result<(), Error> {
+        maintenance::legacy_mutation(head)?;
         if head.owner_plan.is_some() {
             Err(Error::Fenced)
         } else {
@@ -308,6 +313,7 @@ impl Database {
     }
 
     fn writer(&self, head: &Head) -> Result<(), Error> {
+        maintenance::allow_business(head)?;
         Self::ready(head)?;
         Self::no_pending_owner(head)?;
         Self::no_copy(head)?;
@@ -440,6 +446,7 @@ impl Database {
             snapshots: None,
             snapshot_limits: None,
             restore_origin: None,
+            maintenance: None,
             active: false,
             auth_epoch: 1,
             policy: vec![Permission {
@@ -479,6 +486,13 @@ impl Database {
     pub fn status(&self, principal: u64, deadline: Instant) -> Result<Head, Error> {
         let snapshot = self.read_head(deadline)?;
         Self::authorize(&snapshot.head, principal, true, false, false)?;
+        Ok(snapshot.head)
+    }
+
+    /// Fresh ADMIN metadata only; this does not grant data or retirement access.
+    pub fn maintenance_status(&self, principal: u64, deadline: Instant) -> Result<Head, Error> {
+        let snapshot = self.read_head(deadline)?;
+        Self::permission(&snapshot.head, principal, false, false, true)?;
         Ok(snapshot.head)
     }
 
@@ -710,6 +724,7 @@ impl Database {
         deadline: Instant,
     ) -> Result<Head, Error> {
         let base = self.control(principal, expected_revision, deadline)?;
+        maintenance::no_pending(&base.head)?;
         Self::no_pending_owner(&base.head)?;
         Self::no_copy(&base.head)?;
         if base.head.storage.sweep.is_some() {
@@ -737,6 +752,7 @@ impl Database {
         deadline: Instant,
     ) -> Result<Head, Error> {
         let base = self.control(principal, expected_revision, deadline)?;
+        maintenance::allow_quota(&base.head)?;
         Self::owner_metadata_room(&base.head)?;
         Self::no_copy(&base.head)?;
         let maximum = quota.max_pages().map_err(Error::Format)?;
@@ -762,6 +778,7 @@ impl Database {
         deadline: Instant,
     ) -> Result<Head, Error> {
         let base = self.control(principal, expected_revision, deadline)?;
+        maintenance::legacy_mutation(&base.head)?;
         Self::no_pending_owner(&base.head)?;
         Self::no_copy(&base.head)?;
         if !base.head.windows[0].full(&base.head.retention) {
@@ -825,6 +842,7 @@ impl Database {
         if resolution != Resolution::Unknown {
             return Ok(resolution);
         }
+        maintenance::allow_business(&base.head)?;
         Self::no_pending_owner(&base.head)?;
         Self::no_copy(&base.head)?;
         let mut head = Self::next(&base.head, request.id)?;

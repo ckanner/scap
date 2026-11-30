@@ -93,6 +93,97 @@ ID 必须在一个数据库的同一请求世代中唯一，所有主体共享�
 
 `Committed` 的形状为 `{ state: 'committed', receipt, rawResult, result }`。`rawResult` 为独立 Node Buffer，`result.statements` 保存 `{columns,rows,affectedRows,lastInsertRowid}`；整数、受影响行计数与 lastInsertRowid 为 bigint。重复列名仍占独立数组位置，不覆盖为对象属性。
 
+## HEAD10 持久连续维护
+
+`maintenanceStatus()` 是一次 fresh、当前 ADMIN 的元数据 POST，返回完整维护政策、
+原始 pending 意图、最后终态、受管保留点、窗口及 GC 游标。SDK 验证 HEAD 格式、
+完整字段、规范十进制 u64、固定字段顺序的 policy/intent SHA-256，以及投影中能交叉
+核验的序号、阶段、容量和清理预留。精确的数据根闭包和受管点是否存在于 HEAD 内，
+仍由服务的严格 HEAD 解码与原操作能力验证；这个投影不构成额外的 S3 授权证明。
+
+| 方法 | 唯一一次 POST 的原条件 |
+| --- | --- |
+| `maintenanceConfigure(input)` | 顶层 `expected_head_serial, expected_policy_epoch, policy, enabled, initial_snapshot_limits, adoption`；明确安装政策或接管指定旧 COPY/batch |
+| `maintenanceAccept(input)` | `expected_head_serial, policy_epoch, mode, action`；固定当前 S 上的一次原始决定 |
+| `maintenanceAdvance({intent,step})` | 完整 `policy_epoch, intent_serial, intent_hash` 与严格 tagged step；按原意图接续一个阶段 |
+| `maintenancePause({expected_head_serial,policy_epoch})` | 关闭新自动 admission，保留已接受的原意图 |
+| `maintenanceCancel({expected_head_serial,target,pause_after})` | 取消 exact accepted intent，或在原 S 上持久 fence 一个尚未观察到的完整 admission |
+
+五个方法成功均返回完整 `MaintenanceStatus`。`compact_copy`、`gc_discover`、
+`gc_dispose`、`owner_resume` 选择恢复 lane；其他 step 使用原控制 lane。
+`owner_claim`/`owner_resume` 必须带原 `expected_worker_instance`。升级到 HEAD10 后，
+旧的窗口关闭、snapshot mutation、COPY 和 GC mutation 入口永久关闭；下方 HEAD9
+示例只适用于尚未升级的库。历史读取和 inspect 仍保留。
+
+下面显式接受一份有界政策，并把维护放入已有 owner fleet。示例数值是操作者的选择，
+并非自动开启的默认值；`workerInstance` 必须来自已部署进程的固定身份配置。
+
+```javascript
+import { createControllerPolicy, createMaintenancePolicy, OwnerControllerFleet } from './sdk/node/src/client.js';
+
+const owner = createControllerPolicy({
+  scope: db.scope, authorityId: 'my-s3-deployment', principal: '7',
+  metadataEndpoints: ['http://127.0.0.1:8080/v1'],
+  workers: [{ workerInstance: '10', endpoint: 'http://127.0.0.1:8080/v1', rank: 0 }],
+  modes: { takeover: false, activate: true, cancel: true },
+});
+const maintenance = createMaintenancePolicy({
+  version: 1, creator: '7', close_full: true,
+  capture_every_closed_windows: '1', keep_last_managed_points: 2,
+  compact_every_closed_windows: '4', gc: true, sweep_interval_ms: '60000',
+  owner_policy_digest: owner.digest, activate_after_compaction: true,
+  max_allocated_generations: '16', max_snapshot_attempts: '128', max_activation_attempts: '32',
+  step_timeout_ms: '30000', recovery_timeout_ms: '1800000',
+});
+const current = await db.maintenanceStatus();
+await db.maintenanceConfigure({
+  expected_head_serial: current.status.head_serial,
+  expected_policy_epoch: current.maintenance?.policy_epoch ?? null,
+  policy: maintenance, enabled: true,
+  initial_snapshot_limits: current.head_format < 9 ?
+    { max_points: 64, max_logical_bytes: '34359738368' } : null,
+  adoption: { kind: 'none' }, // 无既有 plan/batch；否则明确选 copy 或 sweep 及原 serial。
+});
+const fleet = new OwnerControllerFleet({ entries: [{
+  policy: owner, token: process.env.SCAP_TOKEN,
+  maintenance: { policy: maintenance, previousPolicies: [] },
+}] });
+fleet.poll();             // 只接纳当前可运行的有限 tick，不排队下一轮。
+await fleet.join();       // 仅等待这些 tick，不发送新请求、不关闭 transport。
+console.log(fleet.takeReports());
+await fleet.close();      // 停止接纳并归还所有实际持有的资源。
+```
+
+长期运行可以使用下文同一个 CLI/process loop；version 1/2 配置的 Scope entry 都可带
+`maintenance:{policy,previousPolicies}`，其中 `policy` 是上面的原始完整政策对象。
+配置不会隐式调用 configure。维护政策历史与 owner 政策历史共用原 64 KiB lifetime
+上界；reload 不得丢弃已经批准的历史。原 128 Scopes、256 worker incarnations、
+8 个全局 tick、每 tenant 4 个 tick、1 个恢复以及同一 transport 限额保持不变。
+每 Scope 只有一个 tick，每次最多 8 个 HTTP、1 个 mutation。owner 与维护恢复轮流
+授予，各类内部仍按 Scope 轮转；`join()` 不创造额外轮次。
+
+Ready/active 上的新维护 admission 先给固定 owner 一次 guardedStatus 健康机会。
+故障沿用原 owner 的成熟失败窗口；如果原 inactive owner 已失效，先走原 V2 takeover，
+避免接受一个永远绑在死亡 worker 上的 activate-only 意图。单独的 S/storage 变化
+不增加失败次数，也不抹掉同一 worker 的既有探测；逻辑、权限和 owner 基线变化仍清空
+窗口。已接受意图优先按原阶段完成或取消，Deleted GC 不探测 owner。
+
+UNKNOWN 保留完整原请求字节。后续先 fresh 观察；同一 pending 才接续，同一原 admission
+仍未被接受时也只能发相同原字段的一次新协议尝试。发现不同 first winner 单独报告，
+不会把它改造成旧调用的 ACK。报告中的 `pastUnknown` 永不因后续成功而清除。
+所有阶段沿用一个 tick 的原 deadline；启用维护时，该上界还受本地批准历史中最小的
+step/recovery 预算约束，阶段切换不会延长它。报告只保存每 Scope 最新一条，不能代替
+独立 HTTP/S3 原件审计。
+
+受管激活结束后的 owner descriptor 使用 `S..S+3` nonce。控制器只对完整核验且符合
+已批准政策的 Active/Aborted 历史作终态兼容，从而允许下一次由当前政策重新授权的
+owner 决定；这不证明被后续 receipt 覆盖的原维护意图，不恢复旧 pending 能力，
+也不生成 native Session。未 seal 的 Deleted 库固定报告
+`BLOCKED_NEEDS_RETIRE_DECISION`；管理员必须先显式接受完整 direct/named RetireStorage
+意图，自动控制器才会接续它。`gc:true` 本身不授予最终活动代的退休权。
+
+完整状态机和固定操作合同见[连续维护设计](../../docs/architecture/continuous-maintenance.md)。
+
 ## 显式保留快照（HEAD9 S1 候选）
 
 快照捕获当前已提交的数据根，不复制请求历史，不提供任意墙上时间的PITR。字段、权限和生命周期见[接口合同](../../crates/scap-service/docs/snapshots.md)。新Scope恢复仍属于后续S2。

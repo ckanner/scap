@@ -16,9 +16,11 @@ use crate::wire::{self, Action, Call};
 use crate::Failure;
 
 mod group;
+mod maintenance;
 
 struct Cached {
     database: Database,
+    scope: scap_object::format::Scope,
     session: Option<Session>,
     touched: u64,
 }
@@ -203,11 +205,12 @@ impl Engine {
             None => Cached {
                 database: Database::with_options(
                     self.objects.clone(),
-                    scope,
+                    scope.clone(),
                     self.worker,
                     self.options.clone(),
                 )
                 .map_err(Failure::from)?,
+                scope,
                 session: None,
                 touched: 0,
             },
@@ -256,12 +259,85 @@ impl Engine {
         deadline: Instant,
         output: Option<&mut crate::output::OutputContext>,
     ) -> Result<Value, Failure> {
+        let authorization = principal;
         let deployment = principal.deployment;
         let principal = principal.principal;
         let database = entry.database.clone();
         let head = match action {
             Action::Create { nonce } => database.create(principal, nonce.0, deadline)?,
             Action::Status { .. } => database.status(principal, deadline)?,
+            Action::MaintenanceStatus {} => {
+                let head = database.maintenance_status(principal, deadline)?;
+                return control_response(crate::maintenance_wire::status(&head), output);
+            }
+            Action::MaintenanceConfigure {
+                expected_head_serial,
+                expected_policy_epoch,
+                policy,
+                enabled,
+                initial_snapshot_limits,
+                adoption,
+            } => {
+                let input = crate::maintenance_input::configuration(
+                    expected_head_serial,
+                    expected_policy_epoch,
+                    &policy,
+                    enabled,
+                    &initial_snapshot_limits,
+                    &adoption,
+                )?;
+                let head = database.maintenance_configure(principal, &input, deadline)?;
+                return control_response(crate::maintenance_wire::status(&head), output);
+            }
+            Action::MaintenanceAccept { input } => {
+                let input = input.native()?;
+                if matches!(
+                    input.action,
+                    scap_object::maintenance::MaintenanceAction::Compact {}
+                        | scap_object::maintenance::MaintenanceAction::OwnerActivate {}
+                        | scap_object::maintenance::MaintenanceAction::RetireStorage { .. }
+                ) {
+                    entry.session = None;
+                }
+                let head = database.maintenance_accept(principal, &input, deadline)?;
+                return control_response(crate::maintenance_wire::status(&head), output);
+            }
+            Action::MaintenanceAdvance { intent, step } => {
+                let head = self.maintenance_advance(
+                    authorization,
+                    entry,
+                    &intent.native()?,
+                    step,
+                    path,
+                    deadline,
+                )?;
+                return control_response(crate::maintenance_wire::status(&head), output);
+            }
+            Action::MaintenancePause {
+                expected_head_serial,
+                policy_epoch,
+            } => {
+                let head = database.maintenance_pause(
+                    principal,
+                    expected_head_serial.0,
+                    policy_epoch.0,
+                    deadline,
+                )?;
+                return control_response(crate::maintenance_wire::status(&head), output);
+            }
+            Action::MaintenanceCancel {
+                expected_head_serial,
+                target,
+                pause_after,
+            } => {
+                let input = crate::maintenance_input::cancellation(
+                    expected_head_serial,
+                    &target,
+                    pause_after,
+                )?;
+                let head = database.maintenance_cancel(principal, &input, deadline)?;
+                return control_response(crate::maintenance_wire::status(&head), output);
+            }
             Action::StorageStatus {} => {
                 entry.session = None;
                 database.storage_status(principal, deadline)?

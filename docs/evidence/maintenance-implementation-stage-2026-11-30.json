@@ -1,0 +1,381 @@
+{
+  "schema": 1,
+  "stage": "R4 HEAD10 production draft",
+  "date": "2026-11-30",
+  "base_commit": "da00ccc489afc26f39ed37dd320d34a038ceab32",
+  "source_files": {
+    "README.md": {
+      "bytes": 26024,
+      "sha256": "d471abb9a31b590141e24657589e0f54bf39d865baaf7aa124980bef37596f89"
+    },
+    "contracts/coverage-policy.json": {
+      "bytes": 7337,
+      "sha256": "0073eb4a27f0a39dedcb3964ae2eab948b793c470189d8a1d4da0d5107a222d9"
+    },
+    "contracts/design-contract.json": {
+      "bytes": 1849,
+      "sha256": "5ffaf252f348723b87c044de26a9ca0aab03f0585788e456859cacae864ac5b4"
+    },
+    "crates/scap-object/src/catalogue/terminal.rs": {
+      "bytes": 5032,
+      "sha256": "cfc6668c2478452da9a5b2af1d470ecaa90a068ed393a4913d7f74007e6972b2"
+    },
+    "crates/scap-object/src/catalogue/terminal_tests.rs": {
+      "bytes": 26888,
+      "sha256": "979424004d09ec89dff7db505bf9e2c2f7c992df8e5c45fc2deb426fa8b6e63f"
+    },
+    "crates/scap-object/src/closure_tests.rs": {
+      "bytes": 56500,
+      "sha256": "a56bc72c96a852444c5c0f7ea19528da6783afea5af245c122b8b8f81a4247c4"
+    },
+    "crates/scap-object/src/format.rs": {
+      "bytes": 27237,
+      "sha256": "60c7416bf5e055f06204cee196de33964d253f536323563d14c6691c4a010898"
+    },
+    "crates/scap-object/src/format_tests.rs": {
+      "bytes": 49420,
+      "sha256": "11917eef961a9dbbda3462c5361b68a744826fc68b9c01ca02a79673cd7b0339"
+    },
+    "crates/scap-object/src/group.rs": {
+      "bytes": 16061,
+      "sha256": "e2231be2dbcb3df739a92fe27a7c015c78bcfe70b791719507defa6f3cce43bf"
+    },
+    "crates/scap-object/src/group_tests.rs": {
+      "bytes": 45030,
+      "sha256": "9328a35c31cad77a090b3311d3e2601de117b6a51ebd996d45f779ee34fb5c39"
+    },
+    "crates/scap-object/src/head_publication.rs": {
+      "bytes": 7878,
+      "sha256": "4df1a3b79cef18f58f0a0b0a63163e6f150c0ddfd0ab8578570c27bf69ead089"
+    },
+    "crates/scap-object/src/lib.rs": {
+      "bytes": 44689,
+      "sha256": "4ede029afd440d98b754808504cf4d869ac8c0ac7d16cdb44f3b8ccff8de2b88"
+    },
+    "crates/scap-object/src/maintenance.rs": {
+      "bytes": 10092,
+      "sha256": "0f1af01be0c2081c0afff40b7a9fb1dacdfd58b538761f7f64ae647cd160c895"
+    },
+    "crates/scap-object/src/maintenance_canonical.rs": {
+      "bytes": 14620,
+      "sha256": "e138b624100f8b593fb365981bd979787634d83f4be5b501cddb2fbc9d3e533b"
+    },
+    "crates/scap-object/src/maintenance_control.rs": {
+      "bytes": 12752,
+      "sha256": "f9e00c9e3b7133e5be7617e53d8e5e69cf15ca247af70460402a6b6bfdea3a13"
+    },
+    "crates/scap-object/src/maintenance_decision.rs": {
+      "bytes": 11070,
+      "sha256": "a485a15a7c7c54893adaae2b66c907631b60e686c7565bf1d577d4285ad9d9b5"
+    },
+    "crates/scap-object/src/maintenance_format.rs": {
+      "bytes": 8802,
+      "sha256": "143b58e246d6a3a5f731f7debb88044094b6cb763a6410d86072b4f1e4525412"
+    },
+    "crates/scap-object/src/maintenance_format_tests.rs": {
+      "bytes": 11366,
+      "sha256": "765f0d0b45d9985bac6fd1f5f9829e0078a674f76257d2859d2826ae882aa333"
+    },
+    "crates/scap-object/src/maintenance_owner.rs": {
+      "bytes": 9250,
+      "sha256": "94b4150bf62001ffed160872451d6754b2400d7e2bcab3440f6aa15827b6d4a9"
+    },
+    "crates/scap-object/src/maintenance_short.rs": {
+      "bytes": 5724,
+      "sha256": "704a6d9f012318657f08cafbd554cd7996d3c0f5b6ae06c304748985cc8305dd"
+    },
+    "crates/scap-object/src/maintenance_storage.rs": {
+      "bytes": 9735,
+      "sha256": "6c83950d4baee5fda54cf02926d3757d44b4971fb8b851cb4c8b2925652e052f"
+    },
+    "crates/scap-object/src/maintenance_tests.rs": {
+      "bytes": 63012,
+      "sha256": "f62bae9238a8a3433b27f6a636214afd3390f65aa7e44a5a17216fed7563de70"
+    },
+    "crates/scap-object/src/maintenance_validation.rs": {
+      "bytes": 18345,
+      "sha256": "af734bd970f0e81fa05d6d75b0002ff3ade07b885c11365758a282f071f1acca"
+    },
+    "crates/scap-object/src/owner.rs": {
+      "bytes": 29295,
+      "sha256": "0b298cffe310c5e06d5f09911428b803585a58901e421682683d767f96eb5d03"
+    },
+    "crates/scap-object/src/owner_tests.rs": {
+      "bytes": 67630,
+      "sha256": "5d677baea9f5e9dcb3815ea56ee7992342a98b1a5c8b75345b230377b0ee40c5"
+    },
+    "crates/scap-object/src/reclamation.rs": {
+      "bytes": 22224,
+      "sha256": "06440c2503e13c4fa7ec8ab461bca644de379d0aa5926d210b4640f077604de7"
+    },
+    "crates/scap-object/src/reclamation_tests.rs": {
+      "bytes": 102790,
+      "sha256": "bd3b44e152de365cdf1aa773a732a070539eb69e1d58bbc0e550c079dcf2283b"
+    },
+    "crates/scap-object/src/snapshot.rs": {
+      "bytes": 22924,
+      "sha256": "9408e8aca33a4605da2ac4ae9b699b42508eb657f575b2f8e51fb0ac0734e051"
+    },
+    "crates/scap-object/src/snapshot_format.rs": {
+      "bytes": 7418,
+      "sha256": "e37e3132471030e4328f31fb15c3b69de175902e241c52ea1ddb3a665c78c05d"
+    },
+    "crates/scap-object/src/tests.rs": {
+      "bytes": 55002,
+      "sha256": "3334a5df0f696f5bef8a086c46929cc4f10b808c48259f513d1593727fb38f24"
+    },
+    "crates/scap-service/src/engine.rs": {
+      "bytes": 26043,
+      "sha256": "7f132229982051abfdcc120a94804616c0eccc9b756d88090b881c36d4af218b"
+    },
+    "crates/scap-service/src/engine/group.rs": {
+      "bytes": 7223,
+      "sha256": "3f781137ddbf636e403948e266d4b34741f8ad09f57a00f071a43a69d135de0d"
+    },
+    "crates/scap-service/src/engine/maintenance.rs": {
+      "bytes": 4038,
+      "sha256": "a974d9bd33c1708f16968fd7f70dfc9ff2ecb2dff949e65bcb23b83c3a0fa106"
+    },
+    "crates/scap-service/src/engine/maintenance_runtime_tests.rs": {
+      "bytes": 18208,
+      "sha256": "6af50c6b3df493dd26b8d7e001d737afd41d7ede76d72147be44136fe510cfb4"
+    },
+    "crates/scap-service/src/engine/tests.rs": {
+      "bytes": 56996,
+      "sha256": "e76084facfe478940d2006d8f5afe36dcf10339f73f9fee8cffbbecb2d42e0bf"
+    },
+    "crates/scap-service/src/lib.rs": {
+      "bytes": 6615,
+      "sha256": "f62ac6b453ac0dd584f5afdd806bca75bf172bb53564828098ed9e9a44324e74"
+    },
+    "crates/scap-service/src/maintenance_input.rs": {
+      "bytes": 10235,
+      "sha256": "7c369afc7d801c4a99334616a610468a46eef52a6c4c69a6466a3f3fe9de2e10"
+    },
+    "crates/scap-service/src/maintenance_input/tests.rs": {
+      "bytes": 11168,
+      "sha256": "4203f7e0cfd52883b01a37582c5ddde9082adafb5949ceeb56624d5e6d3836ea"
+    },
+    "crates/scap-service/src/maintenance_wire.rs": {
+      "bytes": 1894,
+      "sha256": "b91cbf1715dff385e082b9abb33ad9c819ebdc28bc129284c0f88d447163c708"
+    },
+    "crates/scap-service/src/wire.rs": {
+      "bytes": 26709,
+      "sha256": "89888683a892ac02406ebfea96b2643906e8201f2986b4e8d888bfffd2382238"
+    },
+    "crates/scap-service/src/wire/tests.rs": {
+      "bytes": 25690,
+      "sha256": "f311834e5144efa7cd86242ec34aa0880c3bbd6a8931b15b3734c9c9d3421b2d"
+    },
+    "docs/architecture/continuous-maintenance.md": {
+      "bytes": 59042,
+      "sha256": "a739a3a4f253c6cbee467a4fbf370789ceb6b6d7220a118c2a74ba5082e32729"
+    },
+    "docs/engineering/maintenance-implementation.md": {
+      "bytes": 7114,
+      "sha256": "8ff7f578795c1e90b89c7a0be23c773a1a410b148684733ac7310f5260e6b8f7"
+    },
+    "experiments/object-maintenance-runtime/README.md": {
+      "bytes": 3160,
+      "sha256": "597fa2e666c108491db4675f4b730821330fc10fcc4df059733a0ffe0b4b7841"
+    },
+    "experiments/object-maintenance-runtime/check_model.py": {
+      "bytes": 21678,
+      "sha256": "5a10a6691ae2df4e89b99d7372a8a457532122cdceb46e79feca417a8af12458"
+    },
+    "experiments/object-maintenance-runtime/model.py": {
+      "bytes": 14788,
+      "sha256": "e4869078fe3df5e1762dd491c59a1f43bc82f5fe06ee0254a56deea112874647"
+    },
+    "experiments/object-maintenance-runtime/spec.py": {
+      "bytes": 3002,
+      "sha256": "d884f5e59af0087e0de801799e1d52bd014f9ee688fe11c68962f396a5bd011f"
+    },
+    "experiments/object-maintenance-runtime/test_model.py": {
+      "bytes": 5748,
+      "sha256": "2ea92b16491714a1d4691ab810d7f79dd2fdddb8665bbe0cde71f3e840f8daa0"
+    },
+    "scripts/check_repo.py": {
+      "bytes": 14960,
+      "sha256": "6f6fc40f6988620b214a45ee22cbeefd5b9d1fb2f6f4719a9b7b564342c0210c"
+    },
+    "sdk/node/README.md": {
+      "bytes": 55374,
+      "sha256": "46e1248a454686391b5f417f82d8346d033981dd9d7e78a026d547e3e04eba22"
+    },
+    "sdk/node/src/client.d.ts": {
+      "bytes": 49210,
+      "sha256": "79931552872ff1d11d6bbbfad7db5a4c060546167c2db7b8b9eeb792aae6e786"
+    },
+    "sdk/node/src/client.js": {
+      "bytes": 18019,
+      "sha256": "8172bc5893a96a5fbc9079d902c4903a66e7072f835c7b00111cd2d7caa0e8c2"
+    },
+    "sdk/node/src/controller.js": {
+      "bytes": 19774,
+      "sha256": "428f0702111744ba371a4bcb7fdf9dbaaf4f4bda625f9f17921ea91354202d1c"
+    },
+    "sdk/node/src/controller_fleet.js": {
+      "bytes": 11224,
+      "sha256": "e487201b863e4931ebd8ba17368194a34a9893d14d460073f8cc1c3b2eb3e42e"
+    },
+    "sdk/node/src/controller_process.js": {
+      "bytes": 7494,
+      "sha256": "45a4a8156398950b77bc00a13620f2cf19b6dcd2d01cd28ee3e1810f501ae951"
+    },
+    "sdk/node/src/maintenance_controller.js": {
+      "bytes": 13020,
+      "sha256": "65cf369cad9ce24b78a98f225eebb1ae40e0e296ac697cea0554324cedbccd89"
+    },
+    "sdk/node/src/maintenance_controller_policy.js": {
+      "bytes": 1612,
+      "sha256": "55e8d39c4563f612b7f2244f7045c461795675e6fb7e560edfc2e62c951051d1"
+    },
+    "sdk/node/src/maintenance_protocol.js": {
+      "bytes": 15105,
+      "sha256": "0f2e15f3d4f3b88001003147b85282fecbd7423aaa8a8741609b036a0085b1ea"
+    },
+    "sdk/node/src/maintenance_slot.js": {
+      "bytes": 13369,
+      "sha256": "43acbfd031c7a35a0a57bee9237f1f72f17c1243a31d221827fb02b2898b3f76"
+    },
+    "sdk/node/src/maintenance_wire.js": {
+      "bytes": 9897,
+      "sha256": "853bca7319adba860fd14e1dab5b37491596abcc46671b721be78df47f7d9e69"
+    },
+    "sdk/node/src/transport.js": {
+      "bytes": 9274,
+      "sha256": "a9a41558c40162ccb3aac5a148d47c45e5fda3e302d78d49b919e82151163c54"
+    },
+    "sdk/node/test/controller_process.test.js": {
+      "bytes": 15203,
+      "sha256": "43f0525b55c14d742f889832c4d215dfa97c6289b6015034e8005f2de983f9b4"
+    },
+    "sdk/node/test/maintenance_controller.test.js": {
+      "bytes": 29515,
+      "sha256": "8f5cc45597abc10744820e0b1914a3a928d4e054c1ddcb57dc72668d96fa92d7"
+    },
+    "sdk/node/test/maintenance_fixture.js": {
+      "bytes": 7640,
+      "sha256": "870d9eb7c4db04c0cce5e9f22ca890c60aecac0d03a938f8957cee6d393ebb01"
+    },
+    "sdk/node/test/maintenance_fleet.test.js": {
+      "bytes": 6342,
+      "sha256": "8eb988b3aab754c7611ff872caf540772a87e36d939c7c80c1b0f9286d9cc153"
+    },
+    "sdk/node/test/maintenance_protocol.test.js": {
+      "bytes": 31098,
+      "sha256": "680504a382d0db1b8b988c4db6a9c2717860e08bb9b23fbc8819eb740a5081a6"
+    },
+    "sdk/node/test/maintenance_vectors.json": {
+      "bytes": 7805,
+      "sha256": "fcb040c2cc7b99bd571873b237e6f54439fb3456df96db3c0ebf2cd47703dd5a"
+    },
+    "sdk/node/test/types.ts": {
+      "bytes": 21781,
+      "sha256": "728a5d001d0f58e20c819beeceaaab854a1a119ef5fc25d0cafe43ce3698cffd"
+    },
+    "sdk/node/test/unit.test.js": {
+      "bytes": 38779,
+      "sha256": "c5bf49123cb7cf2e3a91a1e389fefe87359f0d34847413296c03f6f1ddbdcbf1"
+    },
+    "tests/tooling/test_check_repo.py": {
+      "bytes": 26050,
+      "sha256": "400bfd4691a5ced0e4cc3152e277294ef0fc89f2566c3919e5c663be056dfb9b"
+    }
+  },
+  "validation": {
+    "stable_units": {
+      "core": 539,
+      "service": 354,
+      "binary": 1,
+      "total": 894,
+      "result": "PASS"
+    },
+    "rust_fmt": "PASS",
+    "rust_strict_clippy_workspace_all_targets_all_features": "PASS",
+    "rust_exact_coverage": "INCOMPLETE: first diagnostic snapshot has gaps in 18 production files; not the final current source coverage",
+    "first_diagnostic_nightly_units": 1093,
+    "tooling_units": 80,
+    "tooling_statement_branch_coverage": "100%",
+    "sdk": {
+      "unit_tests": 237,
+      "raw_v8_counter_gate": "PASS",
+      "node_module_count": 28,
+      "coverage": "exact 100% lines/functions/branches and all raw V8 ranges",
+      "typescript": "5.9.3 strict noEmit PASS",
+      "http_loopback_tests": 7,
+      "controller_http_process_loopback_tests": 14,
+      "formal_S3_actual": "NOT_RUN",
+      "http_loopback_final_source": "PASS 7/7",
+      "controller_http_process_loopback_final_source": "PASS 14/14"
+    },
+    "model_units": 15,
+    "formal_maintenance_s3_actual": "NOT_RUN",
+    "long_running_gc_cost": "NOT_RUN",
+    "aws_standard": "NOT_RUN",
+    "production_slo": "NOT_RUN"
+  },
+  "raw_log_receipts": {
+    "r4-protocol-stable-unit-03.log": {
+      "bytes": 95170,
+      "sha256": "319e57ababb8ecf913b8007b87326430fa1f22ce96be892d2ce93d3cf8e6a479"
+    },
+    "r4-protocol-clippy-02.log": {
+      "bytes": 623,
+      "sha256": "f90fda118d5ee4aa8f50220a66150d3e2c2e9974c108881a72da8e33b3a62e31"
+    },
+    "r4-protocol-fmt-02.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "r4-protocol-repo-03.log": {
+      "bytes": 137,
+      "sha256": "bac59fc9ba4608c8b774c36dfd0fa8c8b0cd143050f5ff9181829d8f1881e32e"
+    },
+    "r4-protocol-tooling-01.log": {
+      "bytes": 765,
+      "sha256": "d17b404bbe7796f530b3b1ba09e13e33861493c1442785c938a284d7f462b962"
+    },
+    "r4-protocol-tooling-01.json": {
+      "bytes": 25737,
+      "sha256": "603fbf2ebd72225a3f1ad5a4974a070c51bc69bf4a8199ba1972438ac660cd9b"
+    },
+    "r4-protocol-coverage-01.json": {
+      "bytes": 68602179,
+      "sha256": "5d1ad93453e70ffee6370b4b5b19a67679ed779feea96980541352713ec95a8b"
+    },
+    "r4-protocol-coverage-check-01.log": {
+      "bytes": 13892,
+      "sha256": "1b765d98ec71e1fb10a2a7986c30bf0c6135237ba8e84eaf47e9021c7767d348"
+    }
+  },
+  "sdk_raw_log_receipts": {
+    "r4-sdk-maintenance-coverage-final.log": {
+      "bytes": 65011,
+      "sha256": "a6b6cede97a3dccf9802d5fcb522acc1798bafddbf96380cac0b4d2b9615836b"
+    },
+    "r4-sdk-maintenance-typecheck.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "r4-sdk-maintenance-http.log": {
+      "bytes": 1939,
+      "sha256": "a58b7672f2aa8911a3f15fd104c3d40026e15f56164fd41d4dd26835c6cdd50a"
+    },
+    "r4-sdk-maintenance-controller-http.log": {
+      "bytes": 3962,
+      "sha256": "f63f2a284bfb5a9520916e1c2ba43a4b4e02000013f2e24918497be262490b91"
+    },
+    "r4-sdk-maintenance-http-final.log": {
+      "bytes": 1939,
+      "sha256": "ccbafa0f2ad87a3343c4a28aa025fed9d2049a2b85f403d4b8465113bc874778"
+    },
+    "r4-sdk-maintenance-controller-http-final.log": {
+      "bytes": 3960,
+      "sha256": "b2fce212681ca1605e480e6fe46aaca7800cd855bb86533725d6897ac71fbaaa"
+    }
+  },
+  "scope_note": "Frozen staged source is separate from subsequent boundary tests and unfinished runtime fixture. No merge or release. Raw failures retained separately."
+}

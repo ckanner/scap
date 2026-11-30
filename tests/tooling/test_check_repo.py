@@ -50,7 +50,7 @@ def valid_contract() -> dict:
         "compatibility": {"legacy_runtime": False, "legacy_sdk": False, "dual_backend": False},
         "profile": {
             "initial_head_format": 6,
-            "supported_head_formats": [6, 7, 8, 9],
+            "supported_head_formats": [6, 7, 8, 9, 10],
             "object_format": 2,
             "catalogue_format": 1,
             "page_size": 4096,
@@ -81,7 +81,7 @@ def runtime_sources() -> dict[str, str]:
     """Small independent source witnesses; these are not compiled Rust fixtures."""
     return {
         "crates/scap-object/src/lib.rs": "fn initial_head() { let head = Head { format: 6, }; }\n",
-        "crates/scap-object/src/format.rs": "check(matches!(self.format, 6..=9))?;\n",
+        "crates/scap-object/src/format.rs": "check(matches!(self.format, 6..=10))?;\n",
         "crates/scap-object/src/reclamation.rs": (
             "pub fn gc_prepare() {\n"
             "  base.head.storage.retired(generation);\n"
@@ -390,7 +390,7 @@ class RuntimeContractTests(RepositoryFixture):
         cases = (
             ("crates/scap-object/src/lib.rs", "format: 6", "format: 5", "initial HEAD producer matches the declared format"),
             ("crates/scap-object/src/lib.rs", "fn initial_head", "fn old_initial_head", "initial HEAD producer matches the declared format"),
-            ("crates/scap-object/src/format.rs", "6..=9", "6..=8", "HEAD decoder matches the declared supported formats"),
+            ("crates/scap-object/src/format.rs", "6..=10", "6..=8", "HEAD decoder matches the declared supported formats"),
             ("crates/scap-object/src/format.rs", "matches!", "other!", "HEAD decoder matches the declared supported formats"),
             ("crates/scap-object/src/reclamation.rs", "pub fn gc_prepare", "fn old_prepare", "physical GC core retains checkpoint and original ETag deletion"),
             ("crates/scap-object/src/reclamation.rs", "&entry.etag", "&refreshed_etag", "physical GC core retains checkpoint and original ETag deletion"),

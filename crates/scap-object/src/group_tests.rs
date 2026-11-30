@@ -174,6 +174,42 @@ fn independent_members_publish_once_with_original_results_and_intermediate_roots
 }
 
 #[test]
+fn head10_group_reserves_cleanup_for_actual_members_before_starting_sql() {
+    let (objects, database, _) = crate::maintenance::tests::configured();
+    replace_head(&objects, &database, |head| head.head_serial = u64::MAX - 4);
+    let before = database.read_head(deadline()).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let mut session = database
+        .session(7, &directory.path().join("image"), deadline())
+        .unwrap();
+    let inputs = Inputs::new(&["SELECT random()", "SELECT random()"]);
+    let writes = objects.puts_for(&head_key(&database.scope));
+    assert!(matches!(
+        session
+            .execute_group(7, &inputs.members(), GroupLimits::default(), deadline())
+            .unwrap(),
+        GroupExecution::Fallback
+    ));
+    assert!(!session.invalidated);
+    assert_eq!(database.read_head(deadline()).unwrap().head, before.head);
+    assert_eq!(objects.puts_for(&head_key(&database.scope)), writes);
+    let (receipt, _) = session
+        .execute(7, &inputs.identities[0], &inputs.statements[0], deadline())
+        .unwrap();
+    assert_eq!(receipt.sequence, before.head.sequence + 1);
+    let current = database.read_head(deadline()).unwrap();
+    assert_eq!(current.head.head_serial, u64::MAX - 3);
+    assert_eq!(current.head.maintenance, before.head.maintenance);
+    assert_eq!(objects.puts_for(&head_key(&database.scope)), writes + 1);
+    assert_eq!(
+        database
+            .lookup(7, &inputs.identities[1], deadline())
+            .unwrap(),
+        Resolution::Unknown
+    );
+}
+
+#[test]
 fn first_middle_and_last_sql_failures_consume_only_the_attempted_prefix() {
     for failed in 0..3 {
         let (_, database) = fixture();
