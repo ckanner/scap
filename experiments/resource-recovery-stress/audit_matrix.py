@@ -126,6 +126,16 @@ def permit_rejection(contract, call, role, source, prepared, daemon):
         require(not requests, 'recovery-payload-io', 'cold/COPY rejection performed unexpected remote work')
 
 
+def filler_bound(full):
+    require(type(full['allocated_bytes']) is int
+            and 0 <= full['allocated_bytes'] <= spec.KERNEL['filler_max_bytes'],
+            'daemon-enospc-fd', 'successful filler allocation exceeded the fixed bound')
+    probe = full['bound_probe']
+    require(probe is None or (full['allocated_bytes'] == spec.KERNEL['filler_max_bytes']
+            and probe == {'offset': spec.KERNEL['filler_max_bytes'], 'bytes': 4096, 'errno': 28}),
+            'daemon-enospc-fd', 'failure-only boundary probe exceeded its fixed shape')
+
+
 def pressure_identity(proof, ready):
     helper = proof.get('owned_helper')
     require(helper is not None and helper['source'] == 'owned_pre_exec_Popen_child_same_unit'
@@ -339,6 +349,7 @@ def faults(contract):
         else:
             full = only([row for row in pressure if row['event'] == 'private_mount_full'],
                         'daemon-enospc-fd', 'private mount never actually filled')
+            filler_bound(full)
             require(full['errno'] == 28 and full['after']['available_blocks'] == 0
                     and full['before']['device'] == full['after']['device'] == proof['mounts'][contract.daemons[victim]['config']['cache_directory']]['device']
                     and ready['mode'] == 'disk' and ready['maximum_bytes'] == spec.KERNEL['filler_max_bytes']

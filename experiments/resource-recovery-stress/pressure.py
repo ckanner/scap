@@ -37,6 +37,48 @@ def space(path):
             'available_inodes': value.f_favail, 'device': os.stat(path).st_dev}
 
 
+def fill_mount(descriptor, maximum, cache):
+    """Fill within the fixed bound, then require an actual full-mount error.
+
+    A completely empty 64 MiB cache can accept exactly the 64 MiB filler.
+    Only after statvfs proves zero available blocks may one extra page be
+    *attempted*. It must fail with ENOSPC; success is an invalid experiment,
+    never permission to continue allocating beyond the fixed bound.
+    """
+    allocated = 0
+    failed_errno = None
+    for step in (65536, 4096):
+        while allocated + step <= maximum:
+            try:
+                os.posix_fallocate(descriptor, allocated, step)
+                allocated += step
+            except OSError as error:
+                if error.errno != errno.ENOSPC:
+                    raise
+                failed_errno = error.errno
+                break
+    after = space(cache)
+    if after['available_blocks'] != 0:
+        raise RuntimeError('private mount still has available blocks at filler stop')
+    probe = None
+    if failed_errno is None:
+        if allocated != maximum:
+            raise RuntimeError('fixed owned filler stopped without its bound or ENOSPC')
+        try:
+            os.posix_fallocate(descriptor, allocated, 4096)
+        except OSError as error:
+            if error.errno != errno.ENOSPC:
+                raise
+            failed_errno = error.errno
+            probe = {'offset': allocated, 'bytes': 4096, 'errno': error.errno}
+        else:
+            raise RuntimeError('full-mount failure-only probe unexpectedly allocated beyond bound')
+        after = space(cache)
+        if after['available_blocks'] != 0:
+            raise RuntimeError('private mount changed during its failure-only probe')
+    return allocated, failed_errno, after, probe
+
+
 def run(args):
     root = Path(args.private)
     until = time.monotonic() + 120
@@ -73,27 +115,10 @@ def run(args):
     before = space(args.cache)
     target = Path(args.cache) / 'owned-pressure-fill'
     descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600)
-    allocated = 0
-    failed_errno = None
     try:
-        for step in (65536, 4096):
-            while allocated + step <= args.maximum:
-                try:
-                    os.posix_fallocate(descriptor, allocated, step)
-                    allocated += step
-                except OSError as error:
-                    if error.errno != errno.ENOSPC:
-                        raise
-                    failed_errno = error.errno
-                    break
-        # Probe once beyond the observed full mount; a bound-only stop is not ENOSPC.
-        if failed_errno is None:
-            raise RuntimeError('fixed owned filler did not encounter actual ENOSPC')
-        after = space(args.cache)
-        if after['available_blocks'] != 0:
-            raise RuntimeError('private mount still has available blocks after ENOSPC')
+        allocated, failed_errno, after, probe = fill_mount(descriptor, args.maximum, args.cache)
         append(args.record, 'private_mount_full', errno=failed_errno, allocated_bytes=allocated,
-               before=before, after=after, target=str(target))
+               before=before, after=after, target=str(target), bound_probe=probe)
         release = wait_file(root / 'pressure-release.json', until)
         if release != {'case': args.case, 'nonce': args.nonce}:
             raise ValueError('owned filler release identity')
