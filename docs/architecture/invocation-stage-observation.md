@@ -260,6 +260,13 @@ hold 区间，原响应 ledger 单独证明 ACK 在 gate release 之后。
 | 全轮 evidence / backend | 1GiB / 256MiB |
 | 启动空闲 / 运行中保留空闲 | 4GiB / 2GiB |
 
+资源观察器以 100ms 为目标间隔，把每次 evidence/backend 实际分配字节、可用磁盘
+和 owned child log 大小写入原事件账本，不能只保存峰值摘要。固定最大采样跨度、
+起始间隔及首尾覆盖 gap 均为 1000ms；结束时另取一次样本覆盖最后一个 owned backend
+退出。600 秒内至多 6000 次常规采样加一次终采样，计入原 10000 rows/16MiB 事件
+预算。独立 oracle 从原样本重算峰值、最低空闲和 gap，并拒绝缺行、遗漏首尾或
+改写摘要。采样间仍可能瞬时越界，这些记录不冒充 kernel hard cap。
+
 这些是独立小型故障合同的预算，不是对原 26GiB 启动矩阵的降级。panic、计数器
 溢出与 censored 前缀使用确定性单位验证，不伪造进程被杀后的实际诊断。原 native、
 HTTP/S3 条件冲突、回读损坏和 CBU 合同仍按受影响范围复测；本轮固定故障序列

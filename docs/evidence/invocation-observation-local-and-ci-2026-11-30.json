@@ -1,0 +1,4144 @@
+{
+  "schema": 1,
+  "date": "2026-11-30",
+  "timezone": "America/New_York",
+  "scope": "R1 bounded invocation observation; not throughput adoption or production qualification",
+  "candidate_commit": "57a9e4d2e052c48d75cf027d883e0c8d94366087",
+  "candidate_tree": "18c753f74b07c73e8ccfc299a6932b60afce0d65",
+  "pull_request": "https://github.com/ckanner/scap/pull/73",
+  "source_bindings": {
+    "local_build_commit": "57a9e4d2e052c48d75cf027d883e0c8d94366087",
+    "local_binary_sha256": "2d259df18e6df8e96048b3dcf2e2c15c656bd09f2d69686c21ffd9bc6f2e2453",
+    "ci_build_commit": "263fa476aae4baeaf35f90aede4885fca77246fe",
+    "ci_binary_sha256": "e850fe37d28056b104f3ae5eb613f541d19fcbc08150e0338b4970f6df8a29ee",
+    "same_build_commit": false,
+    "same_binary": false,
+    "equal_build_inputs": 333,
+    "equal_matrix_fixture_inputs_to_candidate": 141,
+    "fixture_mismatches": [],
+    "local_build_receipt_sha256": "625dbb08e58dc1ab8281ff47e84908b9f2b2c4aa2285716870defc9d285d4022",
+    "ci_build_receipt_sha256": "0f43bd4eb5b415f609e153279b340b7fd1891cbf16f87e38139c83011360f63a"
+  },
+  "unit_quality": {
+    "rust_unit_tests": 1056,
+    "nightly_unit_tests": 1056,
+    "production_files": 86,
+    "exact_per_file_four_metrics": "PASSED",
+    "production_totals": {
+      "lines": 18827,
+      "functions": 1696,
+      "regions": 28474,
+      "branches": 3706
+    },
+    "per_file": [
+      {
+        "file": "crates/scap-object-sqlite/src/config.rs",
+        "counters": {
+          "lines": {
+            "covered": 129,
+            "count": 129
+          },
+          "functions": {
+            "covered": 19,
+            "count": 19
+          },
+          "regions": {
+            "covered": 205,
+            "count": 205
+          },
+          "branches": {
+            "covered": 16,
+            "count": 16
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-sqlite/src/file.rs",
+        "counters": {
+          "lines": {
+            "covered": 131,
+            "count": 131
+          },
+          "functions": {
+            "covered": 17,
+            "count": 17
+          },
+          "regions": {
+            "covered": 163,
+            "count": 163
+          },
+          "branches": {
+            "covered": 24,
+            "count": 24
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-sqlite/src/gate.rs",
+        "counters": {
+          "lines": {
+            "covered": 145,
+            "count": 145
+          },
+          "functions": {
+            "covered": 19,
+            "count": 19
+          },
+          "regions": {
+            "covered": 182,
+            "count": 182
+          },
+          "branches": {
+            "covered": 28,
+            "count": 28
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-sqlite/src/group.rs",
+        "counters": {
+          "lines": {
+            "covered": 225,
+            "count": 225
+          },
+          "functions": {
+            "covered": 20,
+            "count": 20
+          },
+          "regions": {
+            "covered": 281,
+            "count": 281
+          },
+          "branches": {
+            "covered": 36,
+            "count": 36
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-sqlite/src/image.rs",
+        "counters": {
+          "lines": {
+            "covered": 64,
+            "count": 64
+          },
+          "functions": {
+            "covered": 3,
+            "count": 3
+          },
+          "regions": {
+            "covered": 74,
+            "count": 74
+          },
+          "branches": {
+            "covered": 38,
+            "count": 38
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-sqlite/src/lib.rs",
+        "counters": {
+          "lines": {
+            "covered": 144,
+            "count": 144
+          },
+          "functions": {
+            "covered": 13,
+            "count": 13
+          },
+          "regions": {
+            "covered": 203,
+            "count": 203
+          },
+          "branches": {
+            "covered": 12,
+            "count": 12
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-sqlite/src/query.rs",
+        "counters": {
+          "lines": {
+            "covered": 46,
+            "count": 46
+          },
+          "functions": {
+            "covered": 6,
+            "count": 6
+          },
+          "regions": {
+            "covered": 75,
+            "count": 75
+          },
+          "branches": {
+            "covered": 6,
+            "count": 6
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-sqlite/src/sql.rs",
+        "counters": {
+          "lines": {
+            "covered": 414,
+            "count": 414
+          },
+          "functions": {
+            "covered": 25,
+            "count": 25
+          },
+          "regions": {
+            "covered": 504,
+            "count": 504
+          },
+          "branches": {
+            "covered": 76,
+            "count": 76
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-sqlite/src/storage.rs",
+        "counters": {
+          "lines": {
+            "covered": 73,
+            "count": 73
+          },
+          "functions": {
+            "covered": 11,
+            "count": 11
+          },
+          "regions": {
+            "covered": 104,
+            "count": 104
+          },
+          "branches": {
+            "covered": 10,
+            "count": 10
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-store/src/gc.rs",
+        "counters": {
+          "lines": {
+            "covered": 321,
+            "count": 321
+          },
+          "functions": {
+            "covered": 31,
+            "count": 31
+          },
+          "regions": {
+            "covered": 461,
+            "count": 461
+          },
+          "branches": {
+            "covered": 114,
+            "count": 114
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-store/src/gc_xml.rs",
+        "counters": {
+          "lines": {
+            "covered": 118,
+            "count": 118
+          },
+          "functions": {
+            "covered": 9,
+            "count": 9
+          },
+          "regions": {
+            "covered": 188,
+            "count": 188
+          },
+          "branches": {
+            "covered": 44,
+            "count": 44
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-store/src/lib.rs",
+        "counters": {
+          "lines": {
+            "covered": 207,
+            "count": 207
+          },
+          "functions": {
+            "covered": 19,
+            "count": 19
+          },
+          "regions": {
+            "covered": 289,
+            "count": 289
+          },
+          "branches": {
+            "covered": 68,
+            "count": 68
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-store/src/listing.rs",
+        "counters": {
+          "lines": {
+            "covered": 121,
+            "count": 121
+          },
+          "functions": {
+            "covered": 12,
+            "count": 12
+          },
+          "regions": {
+            "covered": 186,
+            "count": 186
+          },
+          "branches": {
+            "covered": 46,
+            "count": 46
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-store/src/listing_guard.rs",
+        "counters": {
+          "lines": {
+            "covered": 79,
+            "count": 79
+          },
+          "functions": {
+            "covered": 11,
+            "count": 11
+          },
+          "regions": {
+            "covered": 143,
+            "count": 143
+          },
+          "branches": {
+            "covered": 16,
+            "count": 16
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object-store/src/listing_xml.rs",
+        "counters": {
+          "lines": {
+            "covered": 216,
+            "count": 216
+          },
+          "functions": {
+            "covered": 14,
+            "count": 14
+          },
+          "regions": {
+            "covered": 379,
+            "count": 379
+          },
+          "branches": {
+            "covered": 66,
+            "count": 66
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/control.rs",
+        "counters": {
+          "lines": {
+            "covered": 410,
+            "count": 410
+          },
+          "functions": {
+            "covered": 15,
+            "count": 15
+          },
+          "regions": {
+            "covered": 683,
+            "count": 683
+          },
+          "branches": {
+            "covered": 80,
+            "count": 80
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/create.rs",
+        "counters": {
+          "lines": {
+            "covered": 126,
+            "count": 126
+          },
+          "functions": {
+            "covered": 4,
+            "count": 4
+          },
+          "regions": {
+            "covered": 244,
+            "count": 244
+          },
+          "branches": {
+            "covered": 14,
+            "count": 14
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/discovery.rs",
+        "counters": {
+          "lines": {
+            "covered": 294,
+            "count": 294
+          },
+          "functions": {
+            "covered": 19,
+            "count": 19
+          },
+          "regions": {
+            "covered": 398,
+            "count": 398
+          },
+          "branches": {
+            "covered": 76,
+            "count": 76
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/discovery_budget.rs",
+        "counters": {
+          "lines": {
+            "covered": 97,
+            "count": 97
+          },
+          "functions": {
+            "covered": 10,
+            "count": 10
+          },
+          "regions": {
+            "covered": 127,
+            "count": 127
+          },
+          "branches": {
+            "covered": 24,
+            "count": 24
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/discovery_names.rs",
+        "counters": {
+          "lines": {
+            "covered": 143,
+            "count": 143
+          },
+          "functions": {
+            "covered": 7,
+            "count": 7
+          },
+          "regions": {
+            "covered": 167,
+            "count": 167
+          },
+          "branches": {
+            "covered": 30,
+            "count": 30
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/discovery_records.rs",
+        "counters": {
+          "lines": {
+            "covered": 295,
+            "count": 295
+          },
+          "functions": {
+            "covered": 17,
+            "count": 17
+          },
+          "regions": {
+            "covered": 574,
+            "count": 574
+          },
+          "branches": {
+            "covered": 52,
+            "count": 52
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/inspect.rs",
+        "counters": {
+          "lines": {
+            "covered": 268,
+            "count": 268
+          },
+          "functions": {
+            "covered": 15,
+            "count": 15
+          },
+          "regions": {
+            "covered": 428,
+            "count": 428
+          },
+          "branches": {
+            "covered": 28,
+            "count": 28
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/mod.rs",
+        "counters": {
+          "lines": {
+            "covered": 349,
+            "count": 349
+          },
+          "functions": {
+            "covered": 37,
+            "count": 37
+          },
+          "regions": {
+            "covered": 561,
+            "count": 561
+          },
+          "branches": {
+            "covered": 56,
+            "count": 56
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/records.rs",
+        "counters": {
+          "lines": {
+            "covered": 243,
+            "count": 243
+          },
+          "functions": {
+            "covered": 24,
+            "count": 24
+          },
+          "regions": {
+            "covered": 371,
+            "count": 371
+          },
+          "branches": {
+            "covered": 62,
+            "count": 62
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/recovery_budget.rs",
+        "counters": {
+          "lines": {
+            "covered": 162,
+            "count": 162
+          },
+          "functions": {
+            "covered": 15,
+            "count": 15
+          },
+          "regions": {
+            "covered": 207,
+            "count": 207
+          },
+          "branches": {
+            "covered": 52,
+            "count": 52
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/recovery_job.rs",
+        "counters": {
+          "lines": {
+            "covered": 288,
+            "count": 288
+          },
+          "functions": {
+            "covered": 13,
+            "count": 13
+          },
+          "regions": {
+            "covered": 395,
+            "count": 395
+          },
+          "branches": {
+            "covered": 32,
+            "count": 32
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/restore.rs",
+        "counters": {
+          "lines": {
+            "covered": 403,
+            "count": 403
+          },
+          "functions": {
+            "covered": 21,
+            "count": 21
+          },
+          "regions": {
+            "covered": 612,
+            "count": 612
+          },
+          "branches": {
+            "covered": 52,
+            "count": 52
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/restore_budget.rs",
+        "counters": {
+          "lines": {
+            "covered": 81,
+            "count": 81
+          },
+          "functions": {
+            "covered": 5,
+            "count": 5
+          },
+          "regions": {
+            "covered": 111,
+            "count": 111
+          },
+          "branches": {
+            "covered": 14,
+            "count": 14
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/restore_copy.rs",
+        "counters": {
+          "lines": {
+            "covered": 268,
+            "count": 268
+          },
+          "functions": {
+            "covered": 25,
+            "count": 25
+          },
+          "regions": {
+            "covered": 424,
+            "count": 424
+          },
+          "branches": {
+            "covered": 18,
+            "count": 18
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/restore_records.rs",
+        "counters": {
+          "lines": {
+            "covered": 104,
+            "count": 104
+          },
+          "functions": {
+            "covered": 10,
+            "count": 10
+          },
+          "regions": {
+            "covered": 143,
+            "count": 143
+          },
+          "branches": {
+            "covered": 30,
+            "count": 30
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/restore_types.rs",
+        "counters": {
+          "lines": {
+            "covered": 54,
+            "count": 54
+          },
+          "functions": {
+            "covered": 6,
+            "count": 6
+          },
+          "regions": {
+            "covered": 70,
+            "count": 70
+          },
+          "branches": {
+            "covered": 12,
+            "count": 12
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/terminal.rs",
+        "counters": {
+          "lines": {
+            "covered": 46,
+            "count": 46
+          },
+          "functions": {
+            "covered": 4,
+            "count": 4
+          },
+          "regions": {
+            "covered": 81,
+            "count": 81
+          },
+          "branches": {
+            "covered": 2,
+            "count": 2
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/catalogue/types.rs",
+        "counters": {
+          "lines": {
+            "covered": 11,
+            "count": 11
+          },
+          "functions": {
+            "covered": 1,
+            "count": 1
+          },
+          "regions": {
+            "covered": 11,
+            "count": 11
+          },
+          "branches": {
+            "covered": 4,
+            "count": 4
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/closure.rs",
+        "counters": {
+          "lines": {
+            "covered": 394,
+            "count": 394
+          },
+          "functions": {
+            "covered": 21,
+            "count": 21
+          },
+          "regions": {
+            "covered": 525,
+            "count": 525
+          },
+          "branches": {
+            "covered": 64,
+            "count": 64
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/data_tree.rs",
+        "counters": {
+          "lines": {
+            "covered": 291,
+            "count": 291
+          },
+          "functions": {
+            "covered": 23,
+            "count": 23
+          },
+          "regions": {
+            "covered": 434,
+            "count": 434
+          },
+          "branches": {
+            "covered": 60,
+            "count": 60
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/format.rs",
+        "counters": {
+          "lines": {
+            "covered": 371,
+            "count": 371
+          },
+          "functions": {
+            "covered": 41,
+            "count": 41
+          },
+          "regions": {
+            "covered": 679,
+            "count": 679
+          },
+          "branches": {
+            "covered": 56,
+            "count": 56
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/group.rs",
+        "counters": {
+          "lines": {
+            "covered": 315,
+            "count": 315
+          },
+          "functions": {
+            "covered": 24,
+            "count": 24
+          },
+          "regions": {
+            "covered": 483,
+            "count": 483
+          },
+          "branches": {
+            "covered": 72,
+            "count": 72
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/head_publication.rs",
+        "counters": {
+          "lines": {
+            "covered": 161,
+            "count": 161
+          },
+          "functions": {
+            "covered": 15,
+            "count": 15
+          },
+          "regions": {
+            "covered": 189,
+            "count": 189
+          },
+          "branches": {
+            "covered": 50,
+            "count": 50
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/lib.rs",
+        "counters": {
+          "lines": {
+            "covered": 995,
+            "count": 995
+          },
+          "functions": {
+            "covered": 94,
+            "count": 94
+          },
+          "regions": {
+            "covered": 1597,
+            "count": 1597
+          },
+          "branches": {
+            "covered": 136,
+            "count": 136
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/object_context.rs",
+        "counters": {
+          "lines": {
+            "covered": 299,
+            "count": 299
+          },
+          "functions": {
+            "covered": 41,
+            "count": 41
+          },
+          "regions": {
+            "covered": 430,
+            "count": 430
+          },
+          "branches": {
+            "covered": 76,
+            "count": 76
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/object_frame.rs",
+        "counters": {
+          "lines": {
+            "covered": 84,
+            "count": 84
+          },
+          "functions": {
+            "covered": 5,
+            "count": 5
+          },
+          "regions": {
+            "covered": 97,
+            "count": 97
+          },
+          "branches": {
+            "covered": 34,
+            "count": 34
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/options.rs",
+        "counters": {
+          "lines": {
+            "covered": 107,
+            "count": 107
+          },
+          "functions": {
+            "covered": 7,
+            "count": 7
+          },
+          "regions": {
+            "covered": 126,
+            "count": 126
+          },
+          "branches": {
+            "covered": 42,
+            "count": 42
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/owner.rs",
+        "counters": {
+          "lines": {
+            "covered": 530,
+            "count": 530
+          },
+          "functions": {
+            "covered": 41,
+            "count": 41
+          },
+          "regions": {
+            "covered": 934,
+            "count": 934
+          },
+          "branches": {
+            "covered": 108,
+            "count": 108
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/owner_format.rs",
+        "counters": {
+          "lines": {
+            "covered": 259,
+            "count": 259
+          },
+          "functions": {
+            "covered": 30,
+            "count": 30
+          },
+          "regions": {
+            "covered": 376,
+            "count": 376
+          },
+          "branches": {
+            "covered": 108,
+            "count": 108
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/reclamation.rs",
+        "counters": {
+          "lines": {
+            "covered": 410,
+            "count": 410
+          },
+          "functions": {
+            "covered": 29,
+            "count": 29
+          },
+          "regions": {
+            "covered": 646,
+            "count": 646
+          },
+          "branches": {
+            "covered": 100,
+            "count": 100
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/request_index.rs",
+        "counters": {
+          "lines": {
+            "covered": 221,
+            "count": 221
+          },
+          "functions": {
+            "covered": 17,
+            "count": 17
+          },
+          "regions": {
+            "covered": 298,
+            "count": 298
+          },
+          "branches": {
+            "covered": 28,
+            "count": 28
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/restore_format.rs",
+        "counters": {
+          "lines": {
+            "covered": 54,
+            "count": 54
+          },
+          "functions": {
+            "covered": 3,
+            "count": 3
+          },
+          "regions": {
+            "covered": 67,
+            "count": 67
+          },
+          "branches": {
+            "covered": 16,
+            "count": 16
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/snapshot.rs",
+        "counters": {
+          "lines": {
+            "covered": 460,
+            "count": 460
+          },
+          "functions": {
+            "covered": 37,
+            "count": 37
+          },
+          "regions": {
+            "covered": 775,
+            "count": 775
+          },
+          "branches": {
+            "covered": 88,
+            "count": 88
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/snapshot_format.rs",
+        "counters": {
+          "lines": {
+            "covered": 131,
+            "count": 131
+          },
+          "functions": {
+            "covered": 20,
+            "count": 20
+          },
+          "regions": {
+            "covered": 231,
+            "count": 231
+          },
+          "branches": {
+            "covered": 38,
+            "count": 38
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/snapshot_records.rs",
+        "counters": {
+          "lines": {
+            "covered": 156,
+            "count": 156
+          },
+          "functions": {
+            "covered": 20,
+            "count": 20
+          },
+          "regions": {
+            "covered": 213,
+            "count": 213
+          },
+          "branches": {
+            "covered": 44,
+            "count": 44
+          }
+        }
+      },
+      {
+        "file": "crates/scap-object/src/storage.rs",
+        "counters": {
+          "lines": {
+            "covered": 121,
+            "count": 121
+          },
+          "functions": {
+            "covered": 10,
+            "count": 10
+          },
+          "regions": {
+            "covered": 196,
+            "count": 196
+          },
+          "branches": {
+            "covered": 76,
+            "count": 76
+          }
+        }
+      },
+      {
+        "file": "crates/scap-observe/src/lib.rs",
+        "counters": {
+          "lines": {
+            "covered": 404,
+            "count": 404
+          },
+          "functions": {
+            "covered": 43,
+            "count": 43
+          },
+          "regions": {
+            "covered": 522,
+            "count": 522
+          },
+          "branches": {
+            "covered": 48,
+            "count": 48
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/auth.rs",
+        "counters": {
+          "lines": {
+            "covered": 79,
+            "count": 79
+          },
+          "functions": {
+            "covered": 13,
+            "count": 13
+          },
+          "regions": {
+            "covered": 111,
+            "count": 111
+          },
+          "branches": {
+            "covered": 30,
+            "count": 30
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/catalogue.rs",
+        "counters": {
+          "lines": {
+            "covered": 109,
+            "count": 109
+          },
+          "functions": {
+            "covered": 8,
+            "count": 8
+          },
+          "regions": {
+            "covered": 182,
+            "count": 182
+          },
+          "branches": {
+            "covered": 46,
+            "count": 46
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/catalogue_scheduler.rs",
+        "counters": {
+          "lines": {
+            "covered": 308,
+            "count": 308
+          },
+          "functions": {
+            "covered": 38,
+            "count": 38
+          },
+          "regions": {
+            "covered": 406,
+            "count": 406
+          },
+          "branches": {
+            "covered": 44,
+            "count": 44
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/catalogue_wire.rs",
+        "counters": {
+          "lines": {
+            "covered": 276,
+            "count": 276
+          },
+          "functions": {
+            "covered": 27,
+            "count": 27
+          },
+          "regions": {
+            "covered": 487,
+            "count": 487
+          },
+          "branches": {
+            "covered": 28,
+            "count": 28
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/config.rs",
+        "counters": {
+          "lines": {
+            "covered": 263,
+            "count": 263
+          },
+          "functions": {
+            "covered": 25,
+            "count": 25
+          },
+          "regions": {
+            "covered": 364,
+            "count": 364
+          },
+          "branches": {
+            "covered": 76,
+            "count": 76
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/daemon.rs",
+        "counters": {
+          "lines": {
+            "covered": 421,
+            "count": 421
+          },
+          "functions": {
+            "covered": 36,
+            "count": 36
+          },
+          "regions": {
+            "covered": 637,
+            "count": 637
+          },
+          "branches": {
+            "covered": 54,
+            "count": 54
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/discovery.rs",
+        "counters": {
+          "lines": {
+            "covered": 219,
+            "count": 219
+          },
+          "functions": {
+            "covered": 17,
+            "count": 17
+          },
+          "regions": {
+            "covered": 279,
+            "count": 279
+          },
+          "branches": {
+            "covered": 32,
+            "count": 32
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/discovery_cursor.rs",
+        "counters": {
+          "lines": {
+            "covered": 165,
+            "count": 165
+          },
+          "functions": {
+            "covered": 19,
+            "count": 19
+          },
+          "regions": {
+            "covered": 258,
+            "count": 258
+          },
+          "branches": {
+            "covered": 20,
+            "count": 20
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/discovery_wire.rs",
+        "counters": {
+          "lines": {
+            "covered": 97,
+            "count": 97
+          },
+          "functions": {
+            "covered": 13,
+            "count": 13
+          },
+          "regions": {
+            "covered": 162,
+            "count": 162
+          },
+          "branches": {
+            "covered": 2,
+            "count": 2
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/engine.rs",
+        "counters": {
+          "lines": {
+            "covered": 464,
+            "count": 464
+          },
+          "functions": {
+            "covered": 27,
+            "count": 27
+          },
+          "regions": {
+            "covered": 776,
+            "count": 776
+          },
+          "branches": {
+            "covered": 36,
+            "count": 36
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/engine/group.rs",
+        "counters": {
+          "lines": {
+            "covered": 138,
+            "count": 138
+          },
+          "functions": {
+            "covered": 6,
+            "count": 6
+          },
+          "regions": {
+            "covered": 239,
+            "count": 239
+          },
+          "branches": {
+            "covered": 24,
+            "count": 24
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/group.rs",
+        "counters": {
+          "lines": {
+            "covered": 40,
+            "count": 40
+          },
+          "functions": {
+            "covered": 4,
+            "count": 4
+          },
+          "regions": {
+            "covered": 62,
+            "count": 62
+          },
+          "branches": {
+            "covered": 4,
+            "count": 4
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/http.rs",
+        "counters": {
+          "lines": {
+            "covered": 332,
+            "count": 332
+          },
+          "functions": {
+            "covered": 33,
+            "count": 33
+          },
+          "regions": {
+            "covered": 546,
+            "count": 546
+          },
+          "branches": {
+            "covered": 60,
+            "count": 60
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/http/discovery.rs",
+        "counters": {
+          "lines": {
+            "covered": 57,
+            "count": 57
+          },
+          "functions": {
+            "covered": 4,
+            "count": 4
+          },
+          "regions": {
+            "covered": 101,
+            "count": 101
+          },
+          "branches": {
+            "covered": 4,
+            "count": 4
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/instance.rs",
+        "counters": {
+          "lines": {
+            "covered": 118,
+            "count": 118
+          },
+          "functions": {
+            "covered": 10,
+            "count": 10
+          },
+          "regions": {
+            "covered": 171,
+            "count": 171
+          },
+          "branches": {
+            "covered": 24,
+            "count": 24
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/intake.rs",
+        "counters": {
+          "lines": {
+            "covered": 224,
+            "count": 224
+          },
+          "functions": {
+            "covered": 19,
+            "count": 19
+          },
+          "regions": {
+            "covered": 270,
+            "count": 270
+          },
+          "branches": {
+            "covered": 46,
+            "count": 46
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/lib.rs",
+        "counters": {
+          "lines": {
+            "covered": 138,
+            "count": 138
+          },
+          "functions": {
+            "covered": 12,
+            "count": 12
+          },
+          "regions": {
+            "covered": 152,
+            "count": 152
+          },
+          "branches": {
+            "covered": 74,
+            "count": 74
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/lifecycle.rs",
+        "counters": {
+          "lines": {
+            "covered": 288,
+            "count": 288
+          },
+          "functions": {
+            "covered": 40,
+            "count": 40
+          },
+          "regions": {
+            "covered": 375,
+            "count": 375
+          },
+          "branches": {
+            "covered": 18,
+            "count": 18
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/lifecycle_export.rs",
+        "counters": {
+          "lines": {
+            "covered": 114,
+            "count": 114
+          },
+          "functions": {
+            "covered": 20,
+            "count": 20
+          },
+          "regions": {
+            "covered": 146,
+            "count": 146
+          },
+          "branches": {
+            "covered": 10,
+            "count": 10
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/main.rs",
+        "counters": {
+          "lines": {
+            "covered": 10,
+            "count": 10
+          },
+          "functions": {
+            "covered": 2,
+            "count": 2
+          },
+          "regions": {
+            "covered": 15,
+            "count": 15
+          },
+          "branches": {
+            "covered": 2,
+            "count": 2
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/output.rs",
+        "counters": {
+          "lines": {
+            "covered": 381,
+            "count": 381
+          },
+          "functions": {
+            "covered": 45,
+            "count": 45
+          },
+          "regions": {
+            "covered": 498,
+            "count": 498
+          },
+          "branches": {
+            "covered": 56,
+            "count": 56
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/owner_wire.rs",
+        "counters": {
+          "lines": {
+            "covered": 91,
+            "count": 91
+          },
+          "functions": {
+            "covered": 9,
+            "count": 9
+          },
+          "regions": {
+            "covered": 148,
+            "count": 148
+          },
+          "branches": {
+            "covered": 18,
+            "count": 18
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/rejection.rs",
+        "counters": {
+          "lines": {
+            "covered": 92,
+            "count": 92
+          },
+          "functions": {
+            "covered": 7,
+            "count": 7
+          },
+          "regions": {
+            "covered": 108,
+            "count": 108
+          },
+          "branches": {
+            "covered": 8,
+            "count": 8
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/resource_envelope.rs",
+        "counters": {
+          "lines": {
+            "covered": 216,
+            "count": 216
+          },
+          "functions": {
+            "covered": 27,
+            "count": 27
+          },
+          "regions": {
+            "covered": 410,
+            "count": 410
+          },
+          "branches": {
+            "covered": 86,
+            "count": 86
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/restore.rs",
+        "counters": {
+          "lines": {
+            "covered": 202,
+            "count": 202
+          },
+          "functions": {
+            "covered": 17,
+            "count": 17
+          },
+          "regions": {
+            "covered": 239,
+            "count": 239
+          },
+          "branches": {
+            "covered": 18,
+            "count": 18
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/restore_wire.rs",
+        "counters": {
+          "lines": {
+            "covered": 45,
+            "count": 45
+          },
+          "functions": {
+            "covered": 5,
+            "count": 5
+          },
+          "regions": {
+            "covered": 96,
+            "count": 96
+          },
+          "branches": {
+            "covered": 14,
+            "count": 14
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/scheduler.rs",
+        "counters": {
+          "lines": {
+            "covered": 907,
+            "count": 907
+          },
+          "functions": {
+            "covered": 83,
+            "count": 83
+          },
+          "regions": {
+            "covered": 1346,
+            "count": 1346
+          },
+          "branches": {
+            "covered": 166,
+            "count": 166
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/scheduler/group.rs",
+        "counters": {
+          "lines": {
+            "covered": 141,
+            "count": 141
+          },
+          "functions": {
+            "covered": 12,
+            "count": 12
+          },
+          "regions": {
+            "covered": 250,
+            "count": 250
+          },
+          "branches": {
+            "covered": 50,
+            "count": 50
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/snapshot_wire.rs",
+        "counters": {
+          "lines": {
+            "covered": 92,
+            "count": 92
+          },
+          "functions": {
+            "covered": 12,
+            "count": 12
+          },
+          "regions": {
+            "covered": 151,
+            "count": 151
+          },
+          "branches": {
+            "covered": 20,
+            "count": 20
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/transport.rs",
+        "counters": {
+          "lines": {
+            "covered": 193,
+            "count": 193
+          },
+          "functions": {
+            "covered": 25,
+            "count": 25
+          },
+          "regions": {
+            "covered": 279,
+            "count": 279
+          },
+          "branches": {
+            "covered": 36,
+            "count": 36
+          }
+        }
+      },
+      {
+        "file": "crates/scap-service/src/wire.rs",
+        "counters": {
+          "lines": {
+            "covered": 375,
+            "count": 375
+          },
+          "functions": {
+            "covered": 46,
+            "count": 46
+          },
+          "regions": {
+            "covered": 629,
+            "count": 629
+          },
+          "branches": {
+            "covered": 50,
+            "count": 50
+          }
+        }
+      },
+      {
+        "file": "crates/scap-sql/src/lib.rs",
+        "counters": {
+          "lines": {
+            "covered": 279,
+            "count": 279
+          },
+          "functions": {
+            "covered": 26,
+            "count": 26
+          },
+          "regions": {
+            "covered": 494,
+            "count": 494
+          },
+          "branches": {
+            "covered": 52,
+            "count": 52
+          }
+        }
+      },
+      {
+        "file": "crates/scap-sql/src/result_memory.rs",
+        "counters": {
+          "lines": {
+            "covered": 73,
+            "count": 73
+          },
+          "functions": {
+            "covered": 9,
+            "count": 9
+          },
+          "regions": {
+            "covered": 133,
+            "count": 133
+          },
+          "branches": {
+            "covered": 4,
+            "count": 4
+          }
+        }
+      },
+      {
+        "file": "crates/scap-sql/src/result_validation.rs",
+        "counters": {
+          "lines": {
+            "covered": 42,
+            "count": 42
+          },
+          "functions": {
+            "covered": 2,
+            "count": 2
+          },
+          "regions": {
+            "covered": 92,
+            "count": 92
+          },
+          "branches": {
+            "covered": 12,
+            "count": 12
+          }
+        }
+      }
+    ],
+    "fixture_units": 48,
+    "tooling_units": 80,
+    "strict_clippy": "PASSED",
+    "rustfmt": "PASSED",
+    "coverage_json_sha256": "b0364950377a1c9c920e8d644e1a65c00287c88eb89af97d610ea5d9574b83d9",
+    "coverage_checker_sha256": "a4afe1f6c5a4db1021f2cffca8f08826c29a4397e453927362f567707a6a1f4d"
+  },
+  "local_fault": {
+    "audit": {
+      "aws_standard": "NOT_RUN",
+      "backpressure": 1,
+      "cold_lookup_committed": 10,
+      "durable_cancelled": 3,
+      "durable_committed": 10,
+      "engine": 1,
+      "evidence_allocated_bytes": 31666176,
+      "group_sizes": {
+        "group": [
+          4
+        ]
+      },
+      "http_posts": 37,
+      "interpretation": "Fixed local S3 cases only; disk sampling can miss transient overshoot. Original group faults remain a separate regression.",
+      "invocation": {
+        "cold_observation_zero": true,
+        "get_attempts": 32,
+        "group_attempt_returned": 1,
+        "group_members": 4,
+        "held_stage_durations": [
+          {
+            "cohort": "single_execute",
+            "gate": "head_put",
+            "held_ns": 15499638,
+            "original_request_serial": 47,
+            "stage": "head_cas",
+            "stage_returned_inclusive_delta_ns": 26350679
+          },
+          {
+            "cohort": "single_execute",
+            "gate": "immutable_put",
+            "held_ns": 22017160,
+            "original_request_serial": 53,
+            "stage": "immutable_put",
+            "stage_returned_inclusive_delta_ns": 71098511
+          },
+          {
+            "cohort": "single_execute",
+            "gate": "immutable_readback",
+            "held_ns": 24034259,
+            "original_request_serial": 72,
+            "stage": "immutable_readback",
+            "stage_returned_inclusive_delta_ns": 74495876
+          },
+          {
+            "cohort": "single_execute",
+            "gate": "queue_gate",
+            "held_ns": 112745577,
+            "original_request_serial": 86,
+            "stage": "object_read",
+            "stage_returned_inclusive_delta_ns": 217356740
+          },
+          {
+            "cohort": "group_attempt",
+            "gate": "group_head",
+            "held_ns": 24073610,
+            "original_request_serial": 167,
+            "stage": "head_cas",
+            "stage_returned_inclusive_delta_ns": 35789224
+          }
+        ],
+        "response_bytes_by_endpoint": {
+          "invocation": 177203,
+          "lifecycle": 138268
+        },
+        "single_execute_returned": 8
+      },
+      "original_acks": 9,
+      "original_sql": 13,
+      "production_slo": "NOT_RUN",
+      "profile": "invocation-stages-fault-v1",
+      "resources": {
+        "errors": [],
+        "final_backend_bytes": 512000,
+        "final_evidence_bytes": 31535104,
+        "first_sample_ns": 10822801049628,
+        "hard_cap": false,
+        "last_sample_ns": 10851959186423,
+        "max_gap_ns": 165742467,
+        "maximum_sample_span_ns": 60718494,
+        "minimum_free_bytes": 7067271168,
+        "original_samples_verified": 272,
+        "peak_backend_bytes": 512000,
+        "peak_child_log_bytes": {
+          "backend/filer.private.log": 15148,
+          "backend/master.private.log": 4906,
+          "backend/s3.private.log": 2968,
+          "backend/volume.private.log": 2581,
+          "primary.log": 120,
+          "probe.stderr.log": 0,
+          "restarted.log": 120
+        },
+        "peak_evidence_bytes": 31535104,
+        "samples": 272,
+        "target_interval_ms": 100
+      },
+      "s3_requests": 286,
+      "source": {
+        "build": {
+          "binary": {
+            "path": "/workspace/scratch/331337290412/scap/target/invocation-release/release/scapd",
+            "sha256": "2d259df18e6df8e96048b3dcf2e2c15c656bd09f2d69686c21ffd9bc6f2e2453"
+          },
+          "cargo_process_exit_code": 0,
+          "executable_native_bytes": "verified",
+          "local_source_manifest_matches": true,
+          "original_cargo_build_finished": true,
+          "profile": "service",
+          "retrieved_artifacts": [
+            "/workspace/scratch/331337290412/scap/target/invocation-release/release/scapd",
+            "/workspace/scratch/331337290412/scap/target/invocation-release/release/build/libsql-ffi-eedbdc752b2cd7be/out/liblibsql.a"
+          ],
+          "sha256": "c53bb3c02da35daf2c5f175ac11f463b485efd549653477636d7badb837be169",
+          "source_bytes_verified": 5553877,
+          "source_files_verified": 333,
+          "status": "verified",
+          "unavailable_artifacts": [],
+          "verification_scope": "full"
+        },
+        "source_files_verified": 979
+      },
+      "status": "PASSED",
+      "unknown": 2
+    },
+    "controls": {
+      "actual_originals_rerun": false,
+      "interpretation": "Read-only counterfactual projections of the one audited actual; never additional observations.",
+      "negative_controls": [
+        {
+          "expected": "unexpected event kind: events",
+          "name": "unknown-event",
+          "observed": "unexpected event kind: events"
+        },
+        {
+          "expected": "fixed 37 POST denominator changed",
+          "name": "missing-original-overflow",
+          "observed": "fixed 37 POST denominator changed"
+        },
+        {
+          "expected": "missing/duplicate exact SDK POST",
+          "name": "duplicate-sdk-post",
+          "observed": "missing/duplicate exact SDK POST"
+        },
+        {
+          "expected": "SDK outcome differs from fixed command",
+          "name": "lost-reply-claimed-original-ack",
+          "observed": "SDK outcome differs from fixed command"
+        },
+        {
+          "expected": "lost reply fault was not armed before original request",
+          "name": "lost-reply-armed-after-request",
+          "observed": "lost reply fault was not armed before original request"
+        },
+        {
+          "expected": "fault released another original serial",
+          "name": "readback-gate-released-another-serial",
+          "observed": "fault released another original serial"
+        },
+        {
+          "expected": "CAS has no original accepted predecessor",
+          "name": "unobserved-original-head-etag",
+          "observed": "CAS has no original accepted predecessor"
+        },
+        {
+          "expected": "fault diagnostic auth/URL",
+          "name": "foreign-diagnostic-credential",
+          "observed": "fault diagnostic auth/URL"
+        },
+        {
+          "expected": "fault diagnostic GET denominator",
+          "name": "extra-diagnostic-get",
+          "observed": "fault diagnostic GET denominator"
+        },
+        {
+          "expected": "diagnostic window issued S3 request",
+          "name": "invocation-diagnostic-induced-s3-get",
+          "observed": "diagnostic window issued S3 request"
+        },
+        {
+          "expected": "diagnostic window issued business POST",
+          "name": "invocation-diagnostic-overlapped-business-post",
+          "observed": "diagnostic window issued business POST"
+        },
+        {
+          "expected": "diagnostic window issued S3 request",
+          "name": "lifecycle-diagnostic-induced-s3-get",
+          "observed": "diagnostic window issued S3 request"
+        },
+        {
+          "expected": "diagnostic window issued business POST",
+          "name": "lifecycle-diagnostic-overlapped-business-post",
+          "observed": "diagnostic window issued business POST"
+        },
+        {
+          "expected": "stage omitted original relay hold duration",
+          "name": "unattributed-head_put-hold",
+          "observed": "stage omitted original relay hold duration"
+        },
+        {
+          "expected": "stage omitted original relay hold duration",
+          "name": "unattributed-immutable_put-hold",
+          "observed": "stage omitted original relay hold duration"
+        },
+        {
+          "expected": "stage omitted original relay hold duration",
+          "name": "unattributed-immutable_readback-hold",
+          "observed": "stage omitted original relay hold duration"
+        },
+        {
+          "expected": "stage omitted original relay hold duration",
+          "name": "unattributed-queue_gate-hold",
+          "observed": "stage omitted original relay hold duration"
+        },
+        {
+          "expected": "stage omitted original relay hold duration",
+          "name": "unattributed-group_head-hold",
+          "observed": "stage omitted original relay hold duration"
+        },
+        {
+          "expected": "active root exported unfinished stage prefix",
+          "name": "active-stage-prefix-exported",
+          "observed": "active root exported unfinished stage prefix"
+        },
+        {
+          "expected": "ordinary errors were censored/incomplete",
+          "name": "ordinary-error-marked-incomplete",
+          "observed": "ordinary errors were censored/incomplete"
+        },
+        {
+          "expected": "group timing duplicated per-member root",
+          "name": "group-members-counted-as-root-reach",
+          "observed": "group timing duplicated per-member root"
+        },
+        {
+          "expected": "cold process inherited ephemeral observation",
+          "name": "ephemeral-stage-inherited-after-restart",
+          "observed": "cold process inherited ephemeral observation"
+        },
+        {
+          "expected": "resource sample denominator",
+          "name": "deleted-original-resource-sample",
+          "observed": "resource sample denominator"
+        },
+        {
+          "expected": "resource summary differs from original samples",
+          "name": "forged-resource-summary-peak_evidence_bytes",
+          "observed": "resource summary differs from original samples"
+        },
+        {
+          "expected": "resource summary differs from original samples",
+          "name": "forged-resource-summary-minimum_free_bytes",
+          "observed": "resource summary differs from original samples"
+        },
+        {
+          "expected": "resource summary differs from original samples",
+          "name": "forged-resource-summary-max_gap_ns",
+          "observed": "resource summary differs from original samples"
+        },
+        {
+          "expected": "resource sample gap",
+          "name": "unobserved-resource-gap",
+          "observed": "resource sample gap"
+        },
+        {
+          "expected": "resource sample tail coverage",
+          "name": "missing-resource-tail-coverage",
+          "observed": "resource sample tail coverage"
+        }
+      ],
+      "positive_controls": 1,
+      "status": "PASSED"
+    },
+    "report_sha256": "017369c2faf1edd5ab7cf58ed58a814a8a5a63b42238aaa5bb9ef600eb827c16",
+    "raw_evidence_archive_sha256": "f71c67b119650837bee9e0ddeea62cebe312bda47e3eeba0792d9f49236539d8"
+  },
+  "ci_matrix": {
+    "job": "https://github.com/ckanner/scap/actions/runs/46466828372/job/142018040133",
+    "artifact": "https://github.com/ckanner/scap/actions/runs/46466828372/artifacts/15404020671",
+    "artifact_zip_sha256": "a458f9d0c992f6047c209306a7adda4e1e93517fc6ef5c7cda6865826dcdb885",
+    "status": "PASSED",
+    "cells": 8,
+    "measured_inserts": 5632,
+    "seed_inserts": 2048,
+    "pairs": [
+      {
+        "baseline": "rate-12-off-1",
+        "candidate": "rate-12-on-1",
+        "comparisons": [
+          {
+            "metric": "original_ack",
+            "off": 384,
+            "on": 384,
+            "on_over_off": 1.0
+          },
+          {
+            "metric": "offer_window_ack",
+            "off": 384,
+            "on": 384,
+            "on_over_off": 1.0
+          },
+          {
+            "metric": "success_p99_ms",
+            "off": 61.891877,
+            "on": 62.955353,
+            "on_over_off": 1.0171828041343778
+          },
+          {
+            "metric": "control_p99_ms",
+            "off": 24.53194,
+            "on": 25.270324,
+            "on_over_off": 1.0300988833333198
+          },
+          {
+            "metric": "s3_requests_per_ack",
+            "off": 21.174479166666668,
+            "on": 21.174479166666668,
+            "on_over_off": 1.0
+          },
+          {
+            "metric": "s3_request_body_bytes_per_ack",
+            "off": 100232.40885416667,
+            "on": 100232.40885416667,
+            "on_over_off": 1.0
+          },
+          {
+            "metric": "s3_response_body_bytes_per_ack",
+            "off": 199757.2109375,
+            "on": 199757.2109375,
+            "on_over_off": 1.0
+          }
+        ],
+        "diagnostic_transport": {
+          "off": {
+            "get_attempts": 2,
+            "requests": [
+              {
+                "boundary": "baseline",
+                "elapsed_ns": 788089,
+                "request_ns": 471332168190,
+                "response_bytes": 63,
+                "response_ns": 471332956279,
+                "status": 404
+              },
+              {
+                "boundary": "end",
+                "elapsed_ns": 327726,
+                "request_ns": 503667971482,
+                "response_bytes": 63,
+                "response_ns": 503668299208,
+                "status": 404
+              }
+            ],
+            "response_bytes": 126
+          },
+          "on": {
+            "get_attempts": 2,
+            "requests": [
+              {
+                "boundary": "baseline",
+                "elapsed_ns": 1903517,
+                "request_ns": 591215405712,
+                "response_bytes": 11262,
+                "response_ns": 591217309229,
+                "status": 200
+              },
+              {
+                "boundary": "end",
+                "elapsed_ns": 2059450,
+                "request_ns": 623602637868,
+                "response_bytes": 11293,
+                "response_ns": 623604697318,
+                "status": 200
+              }
+            ],
+            "response_bytes": 22555
+          }
+        },
+        "interpretation": "Same binary, cap8, finite growth. This measures observation overhead; no gain or statistical significance is required or inferred.",
+        "rate": 12
+      },
+      {
+        "baseline": "rate-12-off-2",
+        "candidate": "rate-12-on-2",
+        "comparisons": [
+          {
+            "metric": "original_ack",
+            "off": 384,
+            "on": 384,
+            "on_over_off": 1.0
+          },
+          {
+            "metric": "offer_window_ack",
+            "off": 384,
+            "on": 384,
+            "on_over_off": 1.0
+          },
+          {
+            "metric": "success_p99_ms",
+            "off": 64.031379,
+            "on": 61.53995,
+            "on_over_off": 0.961090499081708
+          },
+          {
+            "metric": "control_p99_ms",
+            "off": 29.934249,
+            "on": 24.959023,
+            "on_over_off": 0.8337948615313515
+          },
+          {
+            "metric": "s3_requests_per_ack",
+            "off": 21.174479166666668,
+            "on": 21.174479166666668,
+            "on_over_off": 1.0
+          },
+          {
+            "metric": "s3_request_body_bytes_per_ack",
+            "off": 100232.40885416667,
+            "on": 100232.40885416667,
+            "on_over_off": 1.0
+          },
+          {
+            "metric": "s3_response_body_bytes_per_ack",
+            "off": 199757.2109375,
+            "on": 199757.2109375,
+            "on_over_off": 1.0
+          }
+        ],
+        "diagnostic_transport": {
+          "off": {
+            "get_attempts": 2,
+            "requests": [
+              {
+                "boundary": "baseline",
+                "elapsed_ns": 886161,
+                "request_ns": 831213161395,
+                "response_bytes": 63,
+                "response_ns": 831214047556,
+                "status": 404
+              },
+              {
+                "boundary": "end",
+                "elapsed_ns": 365402,
+                "request_ns": 863551602550,
+                "response_bytes": 63,
+                "response_ns": 863551967952,
+                "status": 404
+              }
+            ],
+            "response_bytes": 126
+          },
+          "on": {
+            "get_attempts": 2,
+            "requests": [
+              {
+                "boundary": "baseline",
+                "elapsed_ns": 1867255,
+                "request_ns": 711277459170,
+                "response_bytes": 11263,
+                "response_ns": 711279326425,
+                "status": 200
+              },
+              {
+                "boundary": "end",
+                "elapsed_ns": 1822454,
+                "request_ns": 743627719037,
+                "response_bytes": 11292,
+                "response_ns": 743629541491,
+                "status": 200
+              }
+            ],
+            "response_bytes": 22555
+          }
+        },
+        "interpretation": "Same binary, cap8, finite growth. This measures observation overhead; no gain or statistical significance is required or inferred.",
+        "rate": 12
+      },
+      {
+        "baseline": "rate-32-off-1",
+        "candidate": "rate-32-on-1",
+        "comparisons": [
+          {
+            "metric": "original_ack",
+            "off": 715,
+            "on": 717,
+            "on_over_off": 1.0027972027972027
+          },
+          {
+            "metric": "offer_window_ack",
+            "off": 682,
+            "on": 683,
+            "on_over_off": 1.001466275659824
+          },
+          {
+            "metric": "success_p99_ms",
+            "off": 1932.342191,
+            "on": 1934.746638,
+            "on_over_off": 1.0012443173942995
+          },
+          {
+            "metric": "control_p99_ms",
+            "off": 26.43341,
+            "on": 27.506891,
+            "on_over_off": 1.0406107649372518
+          },
+          {
+            "metric": "s3_requests_per_ack",
+            "off": 18.597202797202797,
+            "on": 18.595536959553694,
+            "on_over_off": 0.999910425365187
+          },
+          {
+            "metric": "s3_request_body_bytes_per_ack",
+            "off": 105365.38041958043,
+            "on": 105229.77545327754,
+            "on_over_off": 0.9987130026412576
+          },
+          {
+            "metric": "s3_response_body_bytes_per_ack",
+            "off": 210839.26993006992,
+            "on": 210569.359832636,
+            "on_over_off": 0.9987198300509983
+          }
+        ],
+        "diagnostic_transport": {
+          "off": {
+            "get_attempts": 2,
+            "requests": [
+              {
+                "boundary": "baseline",
+                "elapsed_ns": 885660,
+                "request_ns": 951692108934,
+                "response_bytes": 63,
+                "response_ns": 951692994594,
+                "status": 404
+              },
+              {
+                "boundary": "end",
+                "elapsed_ns": 325619,
+                "request_ns": 985862435194,
+                "response_bytes": 63,
+                "response_ns": 985862760813,
+                "status": 404
+              }
+            ],
+            "response_bytes": 126
+          },
+          "on": {
+            "get_attempts": 2,
+            "requests": [
+              {
+                "boundary": "baseline",
+                "elapsed_ns": 1808350,
+                "request_ns": 1089607492355,
+                "response_bytes": 11270,
+                "response_ns": 1089609300705,
+                "status": 200
+              },
+              {
+                "boundary": "end",
+                "elapsed_ns": 1977861,
+                "request_ns": 1123739255461,
+                "response_bytes": 11844,
+                "response_ns": 1123741233322,
+                "status": 200
+              }
+            ],
+            "response_bytes": 23114
+          }
+        },
+        "interpretation": "Same binary, cap8, finite growth. This measures observation overhead; no gain or statistical significance is required or inferred.",
+        "rate": 32
+      },
+      {
+        "baseline": "rate-32-off-2",
+        "candidate": "rate-32-on-2",
+        "comparisons": [
+          {
+            "metric": "original_ack",
+            "off": 714,
+            "on": 717,
+            "on_over_off": 1.004201680672269
+          },
+          {
+            "metric": "offer_window_ack",
+            "off": 675,
+            "on": 680,
+            "on_over_off": 1.0074074074074073
+          },
+          {
+            "metric": "success_p99_ms",
+            "off": 1938.576996,
+            "on": 1942.240139,
+            "on_over_off": 1.0018896040794658
+          },
+          {
+            "metric": "control_p99_ms",
+            "off": 30.281585,
+            "on": 25.869416,
+            "on_over_off": 0.854295308518362
+          },
+          {
+            "metric": "s3_requests_per_ack",
+            "off": 18.598039215686274,
+            "on": 18.595536959553694,
+            "on_over_off": 0.999865455916962
+          },
+          {
+            "metric": "s3_request_body_bytes_per_ack",
+            "off": 105433.7675070028,
+            "on": 105229.3110181311,
+            "on_over_off": 0.9980608063838929
+          },
+          {
+            "metric": "s3_response_body_bytes_per_ack",
+            "off": 210972.27030812326,
+            "on": 210574.92329149233,
+            "on_over_off": 0.9981165912655222
+          }
+        ],
+        "diagnostic_transport": {
+          "off": {
+            "get_attempts": 2,
+            "requests": [
+              {
+                "boundary": "baseline",
+                "elapsed_ns": 839433,
+                "request_ns": 1365736755389,
+                "response_bytes": 63,
+                "response_ns": 1365737594822,
+                "status": 404
+              },
+              {
+                "boundary": "end",
+                "elapsed_ns": 333917,
+                "request_ns": 1399930833044,
+                "response_bytes": 63,
+                "response_ns": 1399931166961,
+                "status": 404
+              }
+            ],
+            "response_bytes": 126
+          },
+          "on": {
+            "get_attempts": 2,
+            "requests": [
+              {
+                "boundary": "baseline",
+                "elapsed_ns": 1895521,
+                "request_ns": 1227438303887,
+                "response_bytes": 11266,
+                "response_ns": 1227440199408,
+                "status": 200
+              },
+              {
+                "boundary": "end",
+                "elapsed_ns": 1799632,
+                "request_ns": 1261602297173,
+                "response_bytes": 11845,
+                "response_ns": 1261604096805,
+                "status": 200
+              }
+            ],
+            "response_bytes": 23111
+          }
+        },
+        "interpretation": "Same binary, cap8, finite growth. This measures observation overhead; no gain or statistical significance is required or inferred.",
+        "rate": 32
+      }
+    ],
+    "enabled_stage_aggregates": [
+      {
+        "cell": "rate-12-on-1",
+        "cohort": "single_execute",
+        "returned_roots": 384,
+        "returned_mean_ms": 46.971875997395834,
+        "total_observed_ns": 18037200383,
+        "stages": {
+          "admission": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 24870963,
+            "inclusive_ns": 1469687773,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 1469687773
+          },
+          "data_tree": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 60743009,
+            "inclusive_ns": 7762405489,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 7762405489
+          },
+          "head_cas": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 1142342551,
+            "inclusive_ns": 1142342551,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 1142342551
+          },
+          "head_prepare": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 3887066,
+            "inclusive_ns": 3887066,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 3887066
+          },
+          "history_verify": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "immutable_put": {
+            "calls": 2326,
+            "censored": 0,
+            "exclusive_ns": 7181943054,
+            "inclusive_ns": 7181943054,
+            "reached_invocations": 384,
+            "returned": 2326,
+            "returned_inclusive_ns": 7181943054
+          },
+          "immutable_readback": {
+            "calls": 2326,
+            "censored": 0,
+            "exclusive_ns": 3871664126,
+            "inclusive_ns": 3871664126,
+            "reached_invocations": 384,
+            "returned": 2326,
+            "returned_inclusive_ns": 3871664126
+          },
+          "manifest_verify": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 3211947,
+            "inclusive_ns": 620653740,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 620653740
+          },
+          "native_checkpoint": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 62841466,
+            "inclusive_ns": 62841466,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 62841466
+          },
+          "native_commit": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 7023587,
+            "inclusive_ns": 16437363849,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 16437363849
+          },
+          "native_frames": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 177824954,
+            "inclusive_ns": 16430340262,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 16430340262
+          },
+          "native_sql": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 48067616,
+            "inclusive_ns": 48067616,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 48067616
+          },
+          "object_encode": {
+            "calls": 2326,
+            "censored": 0,
+            "exclusive_ns": 59702005,
+            "inclusive_ns": 59702005,
+            "reached_invocations": 384,
+            "returned": 2326,
+            "returned_inclusive_ns": 59702005
+          },
+          "object_read": {
+            "calls": 3087,
+            "censored": 0,
+            "exclusive_ns": 5295552867,
+            "inclusive_ns": 5295552867,
+            "reached_invocations": 384,
+            "returned": 3087,
+            "returned_inclusive_ns": 5295552867
+          },
+          "other": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 17429133,
+            "inclusive_ns": 18037200383,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 18037200383
+          },
+          "recovery": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "request_index": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 77079007,
+            "inclusive_ns": 4989640606,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 4989640606
+          },
+          "result_decode": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 1260509,
+            "inclusive_ns": 1260509,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 1260509
+          },
+          "result_encode": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 550037,
+            "inclusive_ns": 550037,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 550037
+          },
+          "result_store": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 1206486,
+            "inclusive_ns": 1733585856,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 1733585856
+          }
+        }
+      },
+      {
+        "cell": "rate-12-on-2",
+        "cohort": "single_execute",
+        "returned_roots": 384,
+        "returned_mean_ms": 46.712959190104165,
+        "total_observed_ns": 17937776329,
+        "stages": {
+          "admission": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 22945601,
+            "inclusive_ns": 1401208321,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 1401208321
+          },
+          "data_tree": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 61544428,
+            "inclusive_ns": 7699052589,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 7699052589
+          },
+          "head_cas": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 1141098932,
+            "inclusive_ns": 1141098932,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 1141098932
+          },
+          "head_prepare": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 3717229,
+            "inclusive_ns": 3717229,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 3717229
+          },
+          "history_verify": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "immutable_put": {
+            "calls": 2326,
+            "censored": 0,
+            "exclusive_ns": 7214027723,
+            "inclusive_ns": 7214027723,
+            "reached_invocations": 384,
+            "returned": 2326,
+            "returned_inclusive_ns": 7214027723
+          },
+          "immutable_readback": {
+            "calls": 2326,
+            "censored": 0,
+            "exclusive_ns": 3840746439,
+            "inclusive_ns": 3840746439,
+            "reached_invocations": 384,
+            "returned": 2326,
+            "returned_inclusive_ns": 3840746439
+          },
+          "manifest_verify": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 3184256,
+            "inclusive_ns": 615525510,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 615525510
+          },
+          "native_checkpoint": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 64894417,
+            "inclusive_ns": 64894417,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 64894417
+          },
+          "native_commit": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 6068529,
+            "inclusive_ns": 16411176938,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 16411176938
+          },
+          "native_frames": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 196319636,
+            "inclusive_ns": 16405108409,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 16405108409
+          },
+          "native_sql": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 42935147,
+            "inclusive_ns": 42935147,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 42935147
+          },
+          "object_encode": {
+            "calls": 2326,
+            "censored": 0,
+            "exclusive_ns": 57693865,
+            "inclusive_ns": 57693865,
+            "reached_invocations": 384,
+            "returned": 2326,
+            "returned_inclusive_ns": 57693865
+          },
+          "object_read": {
+            "calls": 3087,
+            "censored": 0,
+            "exclusive_ns": 5186416857,
+            "inclusive_ns": 5186416857,
+            "reached_invocations": 384,
+            "returned": 3087,
+            "returned_inclusive_ns": 5186416857
+          },
+          "other": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 16008240,
+            "inclusive_ns": 17937776329,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 17937776329
+          },
+          "recovery": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "request_index": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 77411667,
+            "inclusive_ns": 5006287229,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 5006287229
+          },
+          "result_decode": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 1133588,
+            "inclusive_ns": 1133588,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 1133588
+          },
+          "result_encode": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 419678,
+            "inclusive_ns": 419678,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 419678
+          },
+          "result_store": {
+            "calls": 384,
+            "censored": 0,
+            "exclusive_ns": 1210097,
+            "inclusive_ns": 1743107284,
+            "reached_invocations": 384,
+            "returned": 384,
+            "returned_inclusive_ns": 1743107284
+          }
+        }
+      },
+      {
+        "cell": "rate-32-on-1",
+        "cohort": "group_attempt",
+        "returned_roots": 92,
+        "returned_mean_ms": 362.1095745652174,
+        "total_observed_ns": 33314080860,
+        "stages": {
+          "admission": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 22724934,
+            "inclusive_ns": 2430996837,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 2430996837
+          },
+          "data_tree": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 116873961,
+            "inclusive_ns": 16081471847,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 16081471847
+          },
+          "head_cas": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 334372392,
+            "inclusive_ns": 334372392,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 334372392
+          },
+          "head_prepare": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 934653,
+            "inclusive_ns": 934653,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 934653
+          },
+          "history_verify": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "immutable_put": {
+            "calls": 4347,
+            "censored": 0,
+            "exclusive_ns": 14557388158,
+            "inclusive_ns": 14557388158,
+            "reached_invocations": 92,
+            "returned": 4347,
+            "returned_inclusive_ns": 14557388158
+          },
+          "immutable_readback": {
+            "calls": 4347,
+            "censored": 0,
+            "exclusive_ns": 8209060061,
+            "inclusive_ns": 8209060061,
+            "reached_invocations": 92,
+            "returned": 4347,
+            "returned_inclusive_ns": 8209060061
+          },
+          "manifest_verify": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 747099,
+            "inclusive_ns": 164158871,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 164158871
+          },
+          "native_checkpoint": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 34742417,
+            "inclusive_ns": 34742417,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 34742417
+          },
+          "native_commit": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 3960032,
+            "inclusive_ns": 146524003,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 146524003
+          },
+          "native_frames": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 142563971,
+            "inclusive_ns": 142563971,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 142563971
+          },
+          "native_sql": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 29571963,
+            "inclusive_ns": 29571963,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 29571963
+          },
+          "object_encode": {
+            "calls": 4347,
+            "censored": 0,
+            "exclusive_ns": 108397663,
+            "inclusive_ns": 108397663,
+            "reached_invocations": 92,
+            "returned": 4347,
+            "returned_inclusive_ns": 108397663
+          },
+          "object_read": {
+            "calls": 4518,
+            "censored": 0,
+            "exclusive_ns": 9591208410,
+            "inclusive_ns": 9591208410,
+            "reached_invocations": 92,
+            "returned": 4518,
+            "returned_inclusive_ns": 9591208410
+          },
+          "other": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 14148991,
+            "inclusive_ns": 33314080860,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 33314080860
+          },
+          "recovery": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "request_index": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 144168737,
+            "inclusive_ns": 10550859575,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 10550859575
+          },
+          "result_decode": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 642664,
+            "inclusive_ns": 642664,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 642664
+          },
+          "result_encode": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 373410,
+            "inclusive_ns": 373410,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 373410
+          },
+          "result_store": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 2201344,
+            "inclusive_ns": 3525283237,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 3525283237
+          }
+        }
+      },
+      {
+        "cell": "rate-32-on-1",
+        "cohort": "single_execute",
+        "returned_roots": 1,
+        "returned_mean_ms": 63.274573,
+        "total_observed_ns": 63274573,
+        "stages": {
+          "admission": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 71239,
+            "inclusive_ns": 10231494,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 10231494
+          },
+          "data_tree": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 220320,
+            "inclusive_ns": 25732559,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 25732559
+          },
+          "head_cas": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 2769654,
+            "inclusive_ns": 2769654,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 2769654
+          },
+          "head_prepare": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 11562,
+            "inclusive_ns": 11562,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 11562
+          },
+          "history_verify": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "immutable_put": {
+            "calls": 6,
+            "censored": 0,
+            "exclusive_ns": 19429672,
+            "inclusive_ns": 19429672,
+            "reached_invocations": 1,
+            "returned": 6,
+            "returned_inclusive_ns": 19429672
+          },
+          "immutable_readback": {
+            "calls": 6,
+            "censored": 0,
+            "exclusive_ns": 15151994,
+            "inclusive_ns": 15151994,
+            "reached_invocations": 1,
+            "returned": 6,
+            "returned_inclusive_ns": 15151994
+          },
+          "manifest_verify": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 8508,
+            "inclusive_ns": 1553141,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 1553141
+          },
+          "native_checkpoint": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 137510,
+            "inclusive_ns": 137510,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 137510
+          },
+          "native_commit": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 20746,
+            "inclusive_ns": 52709641,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 52709641
+          },
+          "native_frames": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 476726,
+            "inclusive_ns": 52688895,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 52688895
+          },
+          "native_sql": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 137342,
+            "inclusive_ns": 137342,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 137342
+          },
+          "object_encode": {
+            "calls": 6,
+            "censored": 0,
+            "exclusive_ns": 178151,
+            "inclusive_ns": 178151,
+            "reached_invocations": 1,
+            "returned": 6,
+            "returned_inclusive_ns": 178151
+          },
+          "object_read": {
+            "calls": 8,
+            "censored": 0,
+            "exclusive_ns": 24458344,
+            "inclusive_ns": 24458344,
+            "reached_invocations": 1,
+            "returned": 8,
+            "returned_inclusive_ns": 24458344
+          },
+          "other": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 53966,
+            "inclusive_ns": 63274573,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 63274573
+          },
+          "recovery": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "request_index": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 140701,
+            "inclusive_ns": 17861196,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 17861196
+          },
+          "result_decode": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 3262,
+            "inclusive_ns": 3262,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 3262
+          },
+          "result_encode": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 1358,
+            "inclusive_ns": 1358,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 1358
+          },
+          "result_store": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 3518,
+            "inclusive_ns": 4284057,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 4284057
+          }
+        }
+      },
+      {
+        "cell": "rate-32-on-2",
+        "cohort": "group_attempt",
+        "returned_roots": 92,
+        "returned_mean_ms": 362.60477492391306,
+        "total_observed_ns": 33359639293,
+        "stages": {
+          "admission": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 22968710,
+            "inclusive_ns": 2434762711,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 2434762711
+          },
+          "data_tree": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 111490484,
+            "inclusive_ns": 16188970425,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 16188970425
+          },
+          "head_cas": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 303415080,
+            "inclusive_ns": 303415080,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 303415080
+          },
+          "head_prepare": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 924082,
+            "inclusive_ns": 924082,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 924082
+          },
+          "history_verify": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "immutable_put": {
+            "calls": 4347,
+            "censored": 0,
+            "exclusive_ns": 14637976199,
+            "inclusive_ns": 14637976199,
+            "reached_invocations": 92,
+            "returned": 4347,
+            "returned_inclusive_ns": 14637976199
+          },
+          "immutable_readback": {
+            "calls": 4347,
+            "censored": 0,
+            "exclusive_ns": 8234759093,
+            "inclusive_ns": 8234759093,
+            "reached_invocations": 92,
+            "returned": 4347,
+            "returned_inclusive_ns": 8234759093
+          },
+          "manifest_verify": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 750598,
+            "inclusive_ns": 177737462,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 177737462
+          },
+          "native_checkpoint": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 31025953,
+            "inclusive_ns": 31025953,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 31025953
+          },
+          "native_commit": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 3814831,
+            "inclusive_ns": 145823679,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 145823679
+          },
+          "native_frames": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 142008848,
+            "inclusive_ns": 142008848,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 142008848
+          },
+          "native_sql": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 29021609,
+            "inclusive_ns": 29021609,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 29021609
+          },
+          "object_encode": {
+            "calls": 4347,
+            "censored": 0,
+            "exclusive_ns": 109453199,
+            "inclusive_ns": 109453199,
+            "reached_invocations": 92,
+            "returned": 4347,
+            "returned_inclusive_ns": 109453199
+          },
+          "object_read": {
+            "calls": 4518,
+            "censored": 0,
+            "exclusive_ns": 9567280351,
+            "inclusive_ns": 9567280351,
+            "reached_invocations": 92,
+            "returned": 4518,
+            "returned_inclusive_ns": 9567280351
+          },
+          "other": {
+            "calls": 92,
+            "censored": 0,
+            "exclusive_ns": 14452517,
+            "inclusive_ns": 33359639293,
+            "reached_invocations": 92,
+            "returned": 92,
+            "returned_inclusive_ns": 33359639293
+          },
+          "recovery": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "request_index": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 147009724,
+            "inclusive_ns": 10455985056,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 10455985056
+          },
+          "result_decode": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 638002,
+            "inclusive_ns": 638002,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 638002
+          },
+          "result_encode": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 385587,
+            "inclusive_ns": 385587,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 385587
+          },
+          "result_store": {
+            "calls": 716,
+            "censored": 0,
+            "exclusive_ns": 2264426,
+            "inclusive_ns": 3576497130,
+            "reached_invocations": 92,
+            "returned": 716,
+            "returned_inclusive_ns": 3576497130
+          }
+        }
+      },
+      {
+        "cell": "rate-32-on-2",
+        "cohort": "single_execute",
+        "returned_roots": 1,
+        "returned_mean_ms": 60.928285,
+        "total_observed_ns": 60928285,
+        "stages": {
+          "admission": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 93058,
+            "inclusive_ns": 5265174,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 5265174
+          },
+          "data_tree": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 148178,
+            "inclusive_ns": 28313236,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 28313236
+          },
+          "head_cas": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 2716599,
+            "inclusive_ns": 2716599,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 2716599
+          },
+          "head_prepare": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 13748,
+            "inclusive_ns": 13748,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 13748
+          },
+          "history_verify": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "immutable_put": {
+            "calls": 6,
+            "censored": 0,
+            "exclusive_ns": 19509460,
+            "inclusive_ns": 19509460,
+            "reached_invocations": 1,
+            "returned": 6,
+            "returned_inclusive_ns": 19509460
+          },
+          "immutable_readback": {
+            "calls": 6,
+            "censored": 0,
+            "exclusive_ns": 15400209,
+            "inclusive_ns": 15400209,
+            "reached_invocations": 1,
+            "returned": 6,
+            "returned_inclusive_ns": 15400209
+          },
+          "manifest_verify": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 9244,
+            "inclusive_ns": 1544624,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 1544624
+          },
+          "native_checkpoint": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 156871,
+            "inclusive_ns": 156871,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 156871
+          },
+          "native_commit": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 20554,
+            "inclusive_ns": 55284921,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 55284921
+          },
+          "native_frames": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 426605,
+            "inclusive_ns": 55264367,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 55264367
+          },
+          "native_sql": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 158908,
+            "inclusive_ns": 158908,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 158908
+          },
+          "object_encode": {
+            "calls": 6,
+            "censored": 0,
+            "exclusive_ns": 125273,
+            "inclusive_ns": 125273,
+            "reached_invocations": 1,
+            "returned": 6,
+            "returned_inclusive_ns": 125273
+          },
+          "object_read": {
+            "calls": 8,
+            "censored": 0,
+            "exclusive_ns": 21931281,
+            "inclusive_ns": 21931281,
+            "reached_invocations": 1,
+            "returned": 8,
+            "returned_inclusive_ns": 21931281
+          },
+          "other": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 57149,
+            "inclusive_ns": 60928285,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 60928285
+          },
+          "recovery": {
+            "calls": 0,
+            "censored": 0,
+            "exclusive_ns": 0,
+            "inclusive_ns": 0,
+            "reached_invocations": 0,
+            "returned": 0,
+            "returned_inclusive_ns": 0
+          },
+          "request_index": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 153056,
+            "inclusive_ns": 17452487,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 17452487
+          },
+          "result_decode": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 3292,
+            "inclusive_ns": 3292,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 3292
+          },
+          "result_encode": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 1970,
+            "inclusive_ns": 1970,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 1970
+          },
+          "result_store": {
+            "calls": 1,
+            "censored": 0,
+            "exclusive_ns": 2830,
+            "inclusive_ns": 4797068,
+            "reached_invocations": 1,
+            "returned": 1,
+            "returned_inclusive_ns": 4797068
+          }
+        }
+      }
+    ],
+    "controls": {
+      "actual_originals_rerun": false,
+      "missing_hook_source_phase": "load",
+      "negative_controls": [
+        {
+          "expected": "http-denominator",
+          "name": "missing-seed-terminal",
+          "observed": "http-denominator"
+        },
+        {
+          "expected": "http-denominator",
+          "name": "missing-original-failure-or-terminal",
+          "observed": "http-denominator"
+        },
+        {
+          "expected": "http-denominator",
+          "name": "duplicate-original-post",
+          "observed": "http-denominator"
+        },
+        {
+          "expected": "single-original-post",
+          "name": "two-sql-posts",
+          "observed": "single-original-post"
+        },
+        {
+          "expected": "fixed-arrival",
+          "name": "changed-open-loop-arrival",
+          "observed": "fixed-arrival"
+        },
+        {
+          "expected": "original-phase",
+          "name": "load-relabelled-as-seed",
+          "observed": "original-phase"
+        },
+        {
+          "expected": "paired-configuration",
+          "name": "increased-admission-limit",
+          "observed": "paired-configuration"
+        },
+        {
+          "expected": "diagnostic-boundary",
+          "name": "missing-baseline",
+          "observed": "diagnostic-boundary"
+        },
+        {
+          "expected": "diagnostic-poll-window",
+          "name": "diagnostic-end-after-settlement",
+          "observed": "diagnostic-poll-window"
+        },
+        {
+          "expected": "s3-exchange",
+          "name": "missing-s3-delivery",
+          "observed": "s3-exchange"
+        },
+        {
+          "expected": "original-head-cas",
+          "name": "rebound-head-etag",
+          "observed": "original-head-cas"
+        },
+        {
+          "expected": "ledger-row-budget",
+          "name": "sdk-row-ceiling",
+          "observed": "ledger-row-budget"
+        },
+        {
+          "expected": "http-post-budget",
+          "name": "http-post-ceiling",
+          "observed": "http-post-budget"
+        },
+        {
+          "expected": "lifecycle-invalid",
+          "name": "invalid-snapshot",
+          "observed": "lifecycle-invalid"
+        },
+        {
+          "expected": "lifecycle-cohort-denominator",
+          "name": "wrong-acquire-cohort",
+          "observed": "lifecycle-cohort-denominator"
+        },
+        {
+          "expected": "lifecycle-nonquiescent",
+          "name": "nonquiescent-end",
+          "observed": "lifecycle-nonquiescent"
+        },
+        {
+          "expected": "lifecycle-seed-cohort-denominator",
+          "name": "baseline-seed-cohort-missing",
+          "observed": "lifecycle-seed-cohort-denominator"
+        },
+        {
+          "expected": "lifecycle-success-interval-complete",
+          "name": "missing-hook-with-conserved-counts",
+          "observed": "lifecycle-success-interval-complete"
+        },
+        {
+          "expected": "resource-live-process-denominator",
+          "name": "deleted-live-role-samples-with-zero-totals",
+          "observed": "resource-live-process-denominator"
+        },
+        {
+          "expected": "resource-process-denominator",
+          "name": "duplicate-owned-process-start",
+          "observed": "resource-process-denominator"
+        },
+        {
+          "expected": "round-run-order",
+          "name": "swapped-off-cells",
+          "observed": "round-run-order"
+        },
+        {
+          "expected": "fixture-control-source",
+          "name": "changed-fixture-source",
+          "observed": "fixture-control-source"
+        },
+        {
+          "expected": "invocation-invalid",
+          "name": "invocation-invalid-flag",
+          "observed": "invocation-invalid"
+        },
+        {
+          "expected": "invocation-version",
+          "name": "invocation-unit-changed",
+          "observed": "invocation-version"
+        },
+        {
+          "expected": "invocation-integer",
+          "name": "invocation-numeric-counter",
+          "observed": "invocation-integer"
+        },
+        {
+          "expected": "invocation-shape",
+          "name": "invocation-extra-field",
+          "observed": "invocation-shape"
+        },
+        {
+          "expected": "invocation-cohorts",
+          "name": "invocation-cohort-order",
+          "observed": "invocation-cohorts"
+        },
+        {
+          "expected": "invocation-stages",
+          "name": "invocation-stage-order",
+          "observed": "invocation-stages"
+        },
+        {
+          "expected": "invocation-exclusive-conservation",
+          "name": "invocation-exclusive-double-count",
+          "observed": "invocation-exclusive-conservation"
+        },
+        {
+          "expected": "invocation-histogram-denominator",
+          "name": "invocation-histogram-denominator",
+          "observed": "invocation-histogram-denominator"
+        },
+        {
+          "expected": "invocation-reached-denominator",
+          "name": "invocation-unreached-called-stage",
+          "observed": "invocation-reached-denominator"
+        },
+        {
+          "expected": "invocation-nonquiescent",
+          "name": "invocation-active-attribution",
+          "observed": "invocation-nonquiescent"
+        },
+        {
+          "expected": "invocation-diagnostic-profile",
+          "name": "invocation-config-arm-mismatch",
+          "observed": "invocation-diagnostic-profile"
+        },
+        {
+          "expected": "invocation-diagnostic-profile",
+          "name": "invocation-config-field-deleted",
+          "observed": "invocation-diagnostic-profile"
+        },
+        {
+          "expected": "paired-configuration",
+          "name": "invocation-group-disabled",
+          "observed": "paired-configuration"
+        },
+        {
+          "expected": "invocation-get-denominator",
+          "name": "invocation-extra-get",
+          "observed": "invocation-get-denominator"
+        },
+        {
+          "expected": "invocation-endpoint-status",
+          "name": "invocation-enabled-404",
+          "observed": "invocation-endpoint-status"
+        },
+        {
+          "expected": "invocation-request-source",
+          "name": "invocation-business-token",
+          "observed": "invocation-request-source"
+        },
+        {
+          "expected": "raw-path",
+          "name": "invocation-raw-digest-changed",
+          "observed": "raw-path"
+        },
+        {
+          "expected": "invocation-boundary-source",
+          "name": "invocation-boundary-rebound",
+          "observed": "invocation-boundary-source"
+        },
+        {
+          "expected": "invocation-clock",
+          "name": "invocation-empty-interval",
+          "observed": "invocation-clock"
+        },
+        {
+          "expected": "invocation-diagnostic-s3-isolation",
+          "name": "invocation-diagnostic-issued-s3",
+          "observed": "invocation-diagnostic-s3-isolation"
+        },
+        {
+          "expected": "invocation-group-denominator",
+          "name": "invocation-group-member-root-duplication",
+          "observed": "invocation-group-denominator"
+        },
+        {
+          "expected": "invocation-single-denominator",
+          "name": "invocation-missing-single-root",
+          "observed": "invocation-single-denominator"
+        },
+        {
+          "expected": "invocation-endpoint-status",
+          "name": "invocation-disabled-200",
+          "observed": "invocation-endpoint-status"
+        }
+      ],
+      "positive_control_scope": "unchanged verified client, lifecycle and invocation projections",
+      "positive_controls": 1,
+      "projection_deadline_seconds": 120,
+      "runtime_commit": "263fa476aae4baeaf35f90aede4885fca77246fe",
+      "status": "PASSED"
+    },
+    "independent_original_audit": "PASSED",
+    "actual_originals_rerun": false,
+    "independent_audit_sha256": "31fc20b6cb1ec8cb4c300225de930b700e31a7ab62550b3405a69b26ecff7c89",
+    "original_ci_report_sha256": "253c33ee901875b52fa4daf4f71d5bc8af4734850fd99348ef8b6277d5afaf72",
+    "reinspection_local_only_differences": {
+      "evidence_allocated_bytes": {
+        "independent": 1911296000,
+        "ci": 1911525376
+      },
+      "matrix_extra_audit_seconds_used": {
+        "independent": 0.9666945900007704,
+        "ci": 0.5291129170002478
+      }
+    },
+    "local_matrix": "NOT_RUN: host does not meet the original 26 GiB startup reserve",
+    "finite_growth_not_steady_state": true,
+    "observation_overhead_only": true
+  },
+  "candidate_ci": {
+    "checked_at": "2026-11-30T17:38:31Z",
+    "runs": [
+      {
+        "run_id": 46466828329,
+        "jobs": [
+          {
+            "id": 142017675972,
+            "name": "N0 bounded model and independent oracle",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676567,
+            "name": "Deleted terminal retirement and permanent identity faults",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676581,
+            "name": "Rust unit coverage 100 percent",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676613,
+            "name": "Real local S3 HTTP and process recovery",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676615,
+            "name": "HEAD6 compaction and durable GC faults",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676690,
+            "name": "Tooling unit coverage 100 percent",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676723,
+            "name": "Actual resource lifetimes and conditional GC transport",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676909,
+            "name": "Local throughput and cold recovery baseline",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "run_id": 46466828516,
+        "jobs": [
+          {
+            "id": 142017675819,
+            "name": "Actual automatic-worker-identity",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676306,
+            "name": "Actual explicit-worker-identity",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676373,
+            "name": "Independent owner and snapshot models",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676503,
+            "name": "Actual object-controller-matrix",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676523,
+            "name": "Actual object-controller-runtime",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676538,
+            "name": "Actual object-snapshot-runtime",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676550,
+            "name": "Actual snapshot-restore",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676654,
+            "name": "Actual object-owner-absence-runtime",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142017676755,
+            "name": "Actual object-owner-plan-runtime",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "run_id": 46466828372,
+        "jobs": [
+          {
+            "id": 142018039565,
+            "name": "Actual invocation-stages fault-v1",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040027,
+            "name": "Actual object-dynamic-fleet-runtime",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040133,
+            "name": "Actual invocation-stages matrix-v1",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040160,
+            "name": "Actual group-commit-load admission-curve-v1",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040187,
+            "name": "Actual equal-seed-load",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040222,
+            "name": "Actual group-commit-load short-v1",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040247,
+            "name": "Actual object-overload",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040290,
+            "name": "Actual group-width-load",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040332,
+            "name": "Actual read-pool",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040370,
+            "name": "Actual group-commit",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "id": 142018040443,
+            "name": "Actual kernel-envelope",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "run_id": 46466828356,
+        "jobs": [
+          {
+            "id": 142017675295,
+            "name": "node-codec",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "run_id": 46466828400,
+        "jobs": [
+          {
+            "id": 142017676536,
+            "name": "documentation",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "run_id": 46466828407,
+        "jobs": [
+          {
+            "id": 142017675395,
+            "name": "node-sdk",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
+  },
+  "preserved_failures": {
+    "commit": "8fd9cdc18bcce75cae8794668a148ca2ab6e3a9c",
+    "run_id": 46462284878,
+    "job_ids": [
+      142002394609,
+      142002394721,
+      142002397368
+    ],
+    "cause": "Three standalone --locked harness workspaces lacked the new local scap-observe crate in Cargo.lock; fixed in 57a9e4d without changing external dependency versions."
+  },
+  "aws_standard": "NOT_RUN",
+  "production_slo": "NOT_RUN",
+  "throughput_candidate_adopted": false,
+  "merged": false
+}
