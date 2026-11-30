@@ -4,6 +4,17 @@
 不把合成单位或前置资格检查当成数据库实际验收。先行设计见
 [remaining-capacity-recovery-contract.md](../../docs/engineering/remaining-capacity-recovery-contract.md)。
 
+本行指当前修正后的候选。原 `c2c2f1d` 的四个完整实际 job 均失败；`5d41245` 的
+第二轮已得到三个失败诊断，默认 10 GiB 仍在运行，不能转记为通过。前置环境资格和
+正式构建成功不等于实际通过。第二轮原件由独立小诊断及有完整 hash 的分块归档保存。
+
+当前修正两个已观察到的夹具错误：一是原 daemon 退出与 procfs 拆除竞争时，内核可
+返回 ESRCH/EACCES，而非只有 ENOENT；二是容量独立 reader 没有显式加载其固定
+`head5_audit` 依赖。退出现在必须由映射后原 pidfd 的实际可读终态证明，并单列原 errno、
+操作位置和时间；活进程权限错误、持久化错误、未知 fd 错误仍失败，不补零样本、不放宽
+原 100 ms 采样周期与 2 s 端点/gap。reader 在独立干净进程和预先注入同名假模块的
+情况下都只绑定仓库内的原 reader。44 项夹具单位通过，修正后完整实际仍需重跑。
+
 ## 固定入口
 
 | profile | 实际工作 | 启动磁盘资格 | 实际时限 |

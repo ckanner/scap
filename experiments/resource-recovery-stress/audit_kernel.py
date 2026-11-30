@@ -9,7 +9,7 @@ import re
 
 import spec
 from audit_common import (descriptor, digest, equal, lines, moment, only, read,
-                          parse, require, seconds_fields, stat_fields)
+                          number, parse, require, seconds_fields, stat_fields)
 
 
 def process_mapping(value, proof, process, binary):
@@ -209,6 +209,50 @@ def sample_span(samples, identity, label, ready, terminal):
             'vmhwm_observed_max_bytes': max(hwm), 'fd_sampled_max': max(fds), 'thread_sampled_max': max(threads)}
 
 
+def sampler_termination(events, proof, label, samples, ready, terminal, mapping_time, attach_time):
+    """A censored procfs read is allowed only at the original kernel exit."""
+    guard = 'daemon-resources'
+    opened = only([row for row in events if row['event'] == 'daemon_lifetime_handle_opened'
+                   and row['label'] == label], guard, 'missing original lifetime handle')
+    fields = {key: value.strip() for key, value in
+              (line.split(':', 1) for line in opened['fdinfo'].splitlines() if ':' in line)}
+    require(opened['source'] == 'owned_pidfd_open_after_original_proc_mapping'
+            and opened['pid'] == proof['reported_pid']
+            and opened['start_ticks'] == stat_fields(proof['stat'])['start_ticks']
+            and opened['boot_id'] == proof['boot_id']
+            and type(opened['pidfd']) is int and opened['pidfd'] >= 0
+            and fields.get('Pid') == str(proof['reported_pid'])
+            and fields.get('NSpid', '').split() == [str(proof['reported_pid'])]
+            and type(opened['poll_flags']) is int and opened['poll_flags'] == 0
+            and mapping_time <= moment(opened) < attach_time < ready,
+            guard, 'lifetime handle was not bound to the live original task')
+    stopped = [row for row in events if row['event'] == 'daemon_sampler_proc_unavailable'
+               and row['label'] == label]
+    require(len(stopped) <= 1, guard, 'duplicate original sampler termination')
+    if not stopped:
+        return None
+    stopped = stopped[0]
+    slack = spec.BOUNDS['sample_endpoint_slack_ms'] * 1_000_000
+    observed = number(stopped['observed_monotonic_ns'])
+    # Linux pidfds report POLLIN (1), with POLLHUP (16) after reaping. No
+    # timeout, invalid descriptor or unrelated poll failure proves task exit.
+    require(stopped['pid'] == opened['pid'] and stopped['start_ticks'] == opened['start_ticks']
+            and stopped['boot_id'] == opened['boot_id'] and stopped['pidfd'] == opened['pidfd']
+            and stopped['procfs_identity'] == proof['procfs_identity']
+            and stopped['operation'] in ('stat', 'status', 'fd')
+            and type(stopped['errno']) is int and stopped['errno'] in (2, 3, 13)
+            and type(stopped['poll_flags']) is int and stopped['poll_flags'] in (1, 17)
+            and stopped['poll_timeout_ms'] == spec.BOUNDS['sample_interval_ms']
+            and type(stopped['samples']) is int and stopped['samples'] == len(samples)
+            and max(ready, moment(samples[-1]), terminal-slack) <= observed <= moment(stopped)
+            and moment(stopped)-observed <= slack
+            and moment(stopped) <= terminal+slack,
+            guard, 'unavailable sample is not a bounded, proven original task exit')
+    return {'operation': stopped['operation'], 'errno': stopped['errno'],
+            'observed_monotonic_ns': stopped['observed_monotonic_ns'],
+            'pidfd_poll_flags': stopped['poll_flags']}
+
+
 def audit(directory, events, binary):
     ready = [row for row in events if row['event'] == 'daemon_ready']
     require(len({row['label'] for row in ready}) == len(ready)
@@ -306,6 +350,8 @@ def audit(directory, events, binary):
                     and moment(ended) <= moment(deleted), 'cold-cache-empty', 'old cache was not deleted after original exit')
             terminal = moment(ended)
         resource_observation = sample_span(samples, identity, label, moment(event), terminal)
+        resource_observation['procfs_terminal_observation'] = sampler_termination(
+            events, proof, label, samples, moment(event), terminal, moment(mapping), moment(attached))
         result[label] = {'ready': event, 'config': config, 'proof': proof, 'syscalls': syscalls,
                          **resource_observation}
     require(result, 'daemon-identity', 'no actual formal daemon observed')

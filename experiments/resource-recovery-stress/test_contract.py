@@ -3,12 +3,15 @@ from __future__ import annotations
 
 from concurrent.futures import Future
 import copy
+import errno
 import io
 import json
 import os
 from pathlib import Path
 import signal
 import struct
+import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -118,6 +121,8 @@ class ContractTests(unittest.TestCase):
             daemon.sample_stop = Mock(); daemon.sampler = Mock(); daemon.sampler.is_alive.return_value = False
             daemon.proc_fd = os.open(root, os.O_RDONLY|os.O_DIRECTORY)
             fd = daemon.proc_fd
+            daemon.pid_fd = os.open(root, os.O_RDONLY|os.O_DIRECTORY)
+            pid_fd = daemon.pid_fd
             daemon.syscall_path = root/'synthetic.syscalls'; daemon.syscall_path.write_text('original')
             daemon.syscall = Mock(); daemon.syscall.pid = 123; daemon.syscall.returncode = 0
             daemon.stdout = io.StringIO(); daemon.stderr = io.StringIO()
@@ -129,6 +134,7 @@ class ContractTests(unittest.TestCase):
             daemon.sampler.join.assert_called_once_with(timeout=5)
             self.assertTrue(daemon.stdout.closed and daemon.stderr.closed and daemon.syscall_stdout.closed)
             with self.assertRaises(OSError): os.fstat(fd)
+            with self.assertRaises(OSError): os.fstat(pid_fd)
             self.assertTrue(any('stop' == call.args[0] for call in daemon.command.call_args_list))
 
     def test_owned_command_interruption_reaps_original_and_keeps_failed_witness(self):
@@ -269,6 +275,131 @@ class SamplingTests(unittest.TestCase):
         with self.assertRaises(audit.Rejected) as caught:
             self.audit([self.sample(second, state='Z', measured=False) for second in (10, 12, 14, 15)])
         self.assertEqual(caught.exception.guard, 'daemon-resources')
+
+
+class SamplerTerminationTests(unittest.TestCase):
+    def test_kernel_pidfd_tracks_only_its_owned_child_through_reap(self):
+        child = subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.buffer.read(1)'],
+                                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        descriptor = None
+        try:
+            descriptor = os.pidfd_open(child.pid, 0)
+            info = runtime.status_fields((Path('/proc/self/fdinfo') / str(descriptor)).read_text())
+            self.assertEqual(info['Pid'].strip(), str(child.pid))
+            self.assertEqual(info['NSpid'].split(), [str(child.pid)])
+            self.assertEqual(runtime.pidfd_poll(descriptor, 0), 0)
+            child.stdin.close()
+            self.assertIn(runtime.pidfd_poll(descriptor, 2000), (1, 17))
+            self.assertEqual(child.wait(timeout=2), 0)
+            self.assertIn(runtime.pidfd_poll(descriptor, 0), (1, 17))
+        finally:
+            if child.poll() is None:
+                child.kill(); child.wait(timeout=2)
+            if not child.stdin.closed:
+                child.stdin.close()
+            if descriptor is not None:
+                os.close(descriptor)
+
+    def runtime_sample(self, error, flags, operation='stat'):
+        with tempfile.TemporaryDirectory() as temporary:
+            daemon = object.__new__(runtime.Daemon)
+            daemon.proc_fd = os.open(temporary, os.O_RDONLY|os.O_DIRECTORY)
+            daemon.pid_fd = 99; daemon.pid = 20; daemon.label = 'original'
+            daemon.sample_stop = Mock(); daemon.sample_stop.is_set.return_value = False
+            daemon.samples = 4; daemon.sample_errors = []; daemon.trace = Mock()
+            daemon.sample_path = Path(temporary)/'samples'
+            sample = SamplingTests.sample(10)
+            daemon.proof = {'stat': sample['stat'], 'boot_id': 'original-boot'}
+            reads = {'stat': [error], 'status': [sample['stat'], error],
+                     'fd': [sample['stat'], sample['status']],
+                     'persist': [sample['stat'], sample['status']]}[operation]
+            try:
+                with patch.object(runtime, 'proc_read', side_effect=reads), \
+                     patch.object(runtime, 'pidfd_poll', return_value=flags) as poll, \
+                     patch.object(runtime.os, 'listdir', side_effect=error if operation == 'fd' else None,
+                                  return_value=[]), \
+                     patch.object(runtime, 'append', side_effect=error if operation == 'persist' else None):
+                    daemon._sample()
+                return daemon, poll
+            finally:
+                os.close(daemon.proc_fd)
+
+    def test_missing_procfs_and_exit_permission_races_require_original_pidfd_exit(self):
+        for number in (errno.ENOENT, errno.ESRCH, errno.EACCES):
+            for operation in ('stat', 'status', 'fd'):
+                for flags in (1, 17):
+                    with self.subTest(errno=number, operation=operation, flags=flags):
+                        daemon, poll = self.runtime_sample(OSError(number, 'original failure'), flags, operation)
+                        self.assertEqual(daemon.sample_errors, [])
+                        self.assertEqual(daemon.samples, 4)
+                        poll.assert_called_once_with(99, spec.BOUNDS['sample_interval_ms'])
+                        args = daemon.trace.emit.call_args
+                        self.assertEqual(args.args, ('daemon_sampler_proc_unavailable',))
+                        self.assertEqual((args.kwargs['operation'], args.kwargs['errno']), (operation, number))
+                        self.assertEqual(args.kwargs['samples'], 4)
+
+    def test_live_permission_missing_file_invalid_handle_and_evidence_errors_fail(self):
+        for number, flags, operation in ((errno.EACCES, 0, 'fd'), (errno.ENOENT, 0, 'stat'),
+                                        (errno.ESRCH, 32, 'status'), (errno.EIO, 1, 'stat'),
+                                        (errno.ENOENT, 1, 'persist')):
+            with self.subTest(errno=number, flags=flags, operation=operation):
+                daemon, _ = self.runtime_sample(OSError(number, 'original failure'), flags, operation)
+                self.assertEqual(len(daemon.sample_errors), 1)
+                self.assertEqual(daemon.samples, 4)
+
+    def fixture(self):
+        samples = [SamplingTests.sample(second) for second in (10, 11, 13, 14, 14.9)]
+        proof = {'reported_pid': 20, 'stat': samples[0]['stat'], 'boot_id': 'original-boot',
+                 'procfs_identity': {'device': 51, 'inode': 1001}}
+        opened = {'event': 'daemon_lifetime_handle_opened', 'label': 'original', 'pid': 20,
+                  'source': 'owned_pidfd_open_after_original_proc_mapping', 'pidfd': 99,
+                  'start_ticks': 100, 'boot_id': 'original-boot', 'fdinfo': 'Pid:\t20\nNSpid:\t20\n',
+                  'poll_flags': 0, 'monotonic_ns': '9500000000'}
+        stopped = {'event': 'daemon_sampler_proc_unavailable', 'label': 'original', 'pid': 20,
+                   'start_ticks': 100, 'boot_id': 'original-boot', 'pidfd': 99,
+                   'procfs_identity': copy.deepcopy(proof['procfs_identity']),
+                   'operation': 'stat', 'errno': 3, 'samples': len(samples),
+                   'observed_monotonic_ns': '15000000000', 'monotonic_ns': '15010000000',
+                   'poll_flags': 1, 'poll_timeout_ms': spec.BOUNDS['sample_interval_ms']}
+        return [opened, stopped], proof, samples
+
+    def read(self, events, proof, samples):
+        return audit_kernel.sampler_termination(events, proof, 'original', samples,
+            10_000_000_000, 15_000_000_000, 9_000_000_000, 9_750_000_000)
+
+    def test_reader_keeps_censored_exit_out_of_actual_resource_samples(self):
+        events, proof, samples = self.fixture()
+        for number in (2, 3, 13):
+            events[1]['errno'] = number
+            for flags in (1, 17):
+                events[1]['poll_flags'] = flags
+                value = self.read(events, proof, samples)
+                self.assertEqual(value['errno'], number)
+                self.assertEqual(value['pidfd_poll_flags'], flags)
+        self.assertIsNone(self.read(events[:1], proof, samples))
+
+    def test_reader_rejects_each_lifetime_binding_and_unproved_or_early_termination(self):
+        opened_changes = ({'pid': 21}, {'start_ticks': 101}, {'boot_id': 'other'},
+                          {'source': 'guessed_PID'}, {'pidfd': -1}, {'poll_flags': 1},
+                          {'fdinfo': 'Pid:\t21\nNSpid:\t20\n'},
+                          {'fdinfo': 'Pid:\t20\nNSpid:\t20 1\n'},
+                          {'monotonic_ns': '11000000000'})
+        stopped_changes = ({'pid': 21}, {'start_ticks': 101}, {'boot_id': 'other'},
+                           {'pidfd': 100}, {'procfs_identity': {'device': 26, 'inode': 2001}},
+                           {'operation': 'persist'}, {'errno': 5}, {'poll_flags': 0},
+                           {'poll_flags': 32}, {'poll_timeout_ms': 2000}, {'samples': 4},
+                           {'observed_monotonic_ns': '12000000000'},
+                           {'observed_monotonic_ns': '16000000000'},
+                           {'monotonic_ns': '18000000000'})
+        for index, changes in ((0, opened_changes), (1, stopped_changes)):
+            for change in changes:
+                with self.subTest(index=index, change=change):
+                    events, proof, samples = self.fixture(); events[index].update(change)
+                    with self.assertRaises(audit.Rejected) as caught: self.read(events, proof, samples)
+                    self.assertEqual(caught.exception.guard, 'daemon-resources')
+        for select_events in (lambda rows: rows[1:], lambda rows: rows+[rows[1]]):
+            events, proof, samples = self.fixture()
+            with self.assertRaises(audit.Rejected): self.read(select_events(events), proof, samples)
 
 
 class ManagementInputTests(unittest.TestCase):

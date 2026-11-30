@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import array
 import concurrent.futures
+import errno
 import hashlib
 import json
 import os
 from pathlib import Path
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -41,6 +43,15 @@ def start_ticks(raw):
 
 def status_fields(raw):
     return dict(line.split(':', 1) for line in raw.splitlines() if ':' in line)
+
+
+def pidfd_poll(descriptor, timeout_ms):
+    poller = select.poll()
+    poller.register(descriptor, select.POLLIN)
+    events = poller.poll(timeout_ms)
+    require(not events or (len(events) == 1 and events[0][0] == descriptor),
+            'unexpected original pidfd poll result')
+    return events[0][1] if events else 0
 
 
 def proc_namespace(descriptor, name):
@@ -179,6 +190,7 @@ class Daemon:
         self.nonce = secrets.token_hex(24)
         self.process = None
         self.proc_fd = None
+        self.pid_fd = None
         self.observer = None
         self.sample_stop = threading.Event()
         self.samples = 0
@@ -338,17 +350,44 @@ class Daemon:
 
     def _sample(self):
         while not self.sample_stop.is_set():
+            operation = 'stat'
             try:
                 raw_stat = proc_read(self.proc_fd, 'stat')
                 require(start_ticks(raw_stat) == start_ticks(self.proof['stat']), 'owned sample start ticks')
+                operation = 'status'
                 raw_status = proc_read(self.proc_fd, 'status')
+                operation = 'fd'
                 value = {'label': self.label, 'monotonic_ns': str(time.monotonic_ns()),
                          'stat': raw_stat, 'status': raw_status,
                          'fds': len(os.listdir(self.proc_fd_path('fd')))}
+                operation = 'persist'
                 require(self.samples < spec.BOUNDS['samples'], 'resource sample count bound')
                 append(self.sample_path, value)
                 self.samples += 1
-            except FileNotFoundError:
+            except OSError as error:
+                try:
+                    require(operation in ('stat', 'status', 'fd')
+                            and error.errno in (errno.ENOENT, errno.ESRCH, errno.EACCES),
+                            'unexpected original procfs sample failure: ' + repr(error))
+                    observed = time.monotonic_ns()
+                    # A disappearing proc file, or a permission change during
+                    # exit, is not by itself evidence that the task has died.
+                    # This handle was bound while the proven original task was
+                    # alive. One existing sample interval permits the kernel's
+                    # exit/procfs teardown race, without retrying a live error.
+                    flags = pidfd_poll(self.pid_fd, spec.BOUNDS['sample_interval_ms'])
+                    info = os.fstat(self.proc_fd)
+                    self.trace.emit('daemon_sampler_proc_unavailable', label=self.label,
+                                    pid=self.pid, start_ticks=start_ticks(self.proof['stat']),
+                                    boot_id=self.proof['boot_id'], pidfd=self.pid_fd,
+                                    procfs_identity={'device': info.st_dev, 'inode': info.st_ino},
+                                    operation=operation, errno=error.errno, samples=self.samples,
+                                    observed_monotonic_ns=str(observed), poll_flags=flags,
+                                    poll_timeout_ms=spec.BOUNDS['sample_interval_ms'])
+                    require(flags in (select.POLLIN, select.POLLIN | select.POLLHUP),
+                            'original procfs sample disappeared while pidfd did not confirm exit')
+                except BaseException as failure:
+                    self.sample_errors.append(repr(failure))
                 break
             except BaseException as error:
                 self.sample_errors.append(repr(error))
@@ -379,6 +418,22 @@ class Daemon:
             os.close(candidate_fd)
         mapping_file = persist(self.evidence / f'{self.label}.proc-mapping.json', mapping)
         validate_process_mapping(mapping, self.proof, digest(self.server))
+        self.pid_fd = os.pidfd_open(self.pid, 0)
+        # Revalidate the still-open original proc directory after opening the
+        # numeric PID handle, so PID reuse cannot substitute another task.
+        require(start_ticks(proc_read(self.proc_fd, 'stat')) == start_ticks(self.proof['stat']),
+                'original task changed while opening lifetime handle')
+        pidfd_info = Path('/proc/self/fdinfo') / str(self.pid_fd)
+        raw_pidfd_info = pidfd_info.read_text()
+        fields = status_fields(raw_pidfd_info)
+        require(fields.get('Pid', '').strip() == str(self.pid)
+                and fields.get('NSpid', '').split() == [str(self.pid)]
+                and pidfd_poll(self.pid_fd, 0) == 0,
+                'original lifetime handle does not identify a live daemon')
+        self.trace.emit('daemon_lifetime_handle_opened', label=self.label, pid=self.pid,
+                        source='owned_pidfd_open_after_original_proc_mapping', pidfd=self.pid_fd,
+                        start_ticks=start_ticks(self.proof['stat']), boot_id=self.proof['boot_id'],
+                        fdinfo=raw_pidfd_info, poll_flags=0)
         initial_threads = sorted(int(name) for name in os.listdir(self.proc_fd_path('task')))
         initial_fds = {}
         for name in os.listdir(self.proc_fd_path('fd')):
@@ -528,11 +583,14 @@ class Daemon:
             if self.proc_fd is not None:
                 attempt(lambda: os.close(self.proc_fd))
                 self.proc_fd = None
+            if self.pid_fd is not None:
+                attempt(lambda: os.close(self.pid_fd))
+                self.pid_fd = None
             for name in ('stdout', 'stderr', 'syscall_stdout', 'syscall_stderr'):
                 stream = getattr(self, name, None)
                 if stream is not None:
                     attempt(stream.close)
-            self.closed = not errors
         if self.sample_errors or self.samples == 0:
             errors.append('original daemon samples missing or failed: ' + repr(self.sample_errors))
+        self.closed = not errors
         require(not errors, 'owned cleanup failed: ' + repr(errors))

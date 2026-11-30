@@ -17,10 +17,16 @@ from audit_common import (descriptor, digest, equal, imported, inventory, lines,
 
 
 def independent():
+    directory = Path(__file__).resolve().parents[1]
     old = imported('recovery_independent_capacity_gib1',
-                   Path(__file__).resolve().parents[1] / 'object-capacity-audit/audit_capacity_gib1_v2.py')
+                   directory / 'object-capacity-audit/audit_capacity_gib1_v2.py')
+    # lifecycle_oracle uses this ordinary sibling import. Load the exact frozen
+    # reader explicitly: neither the caller's cwd/PYTHONPATH nor a previously
+    # imported module may select its implementation.
+    head = imported('head5_audit', directory / 'object-network/head5_audit.py')
     lifecycle = imported('recovery_independent_capacity_results',
-                         Path(__file__).resolve().parents[1] / 'object-network/lifecycle_oracle.py')
+                         directory / 'object-network/lifecycle_oracle.py')
+    require(lifecycle.head5_audit is head, 'frozen-source', 'capacity HEAD reader binding changed')
     return old, lifecycle
 
 
