@@ -191,7 +191,7 @@ def check_contract(text: str) -> list[str]:
             "no dual backend": contract["compatibility"]["dual_backend"] is False,
             "configurable production capacity profile": contract["profile"] == {
                 "initial_head_format": 6,
-                "supported_head_formats": [6, 7, 8, 9],
+                "supported_head_formats": [6, 7, 8, 9, 10],
                 "object_format": 2,
                 "catalogue_format": 1,
                 "page_size": 4096,

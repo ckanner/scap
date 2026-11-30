@@ -17,6 +17,8 @@ mod instance;
 pub mod intake;
 pub mod lifecycle;
 pub mod lifecycle_export;
+pub mod maintenance_input;
+pub mod maintenance_wire;
 pub mod output;
 pub mod owner_wire;
 pub mod rejection;

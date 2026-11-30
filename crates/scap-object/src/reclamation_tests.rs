@@ -77,17 +77,17 @@ enum Event {
     Delete(String, String),
 }
 
-struct GarbageMemory {
+pub(crate) struct GarbageMemory {
     objects: Arc<Memory>,
     events: Mutex<Vec<Event>>,
-    lose_delete: AtomicBool,
+    pub(crate) lose_delete: AtomicBool,
     inspect_error: Mutex<Option<GcError>>,
     delete_error: Mutex<Option<GcError>>,
     concurrent_delete: AtomicBool,
 }
 
 impl GarbageMemory {
-    fn new(objects: Arc<Memory>) -> Self {
+    pub(crate) fn new(objects: Arc<Memory>) -> Self {
         Self {
             objects,
             events: Mutex::new(vec![]),

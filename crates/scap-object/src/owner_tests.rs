@@ -1043,7 +1043,13 @@ fn owner_guard_primitives_reject_storage_work_and_unvalidated_publication_candid
     let mut active = base.clone();
     active.head.active = true;
     assert!(matches!(
-        database.owner_start(active, &descriptor, OwnerAdmissionKind::Claim, deadline()),
+        database.owner_start(
+            active,
+            &descriptor,
+            OwnerAdmissionKind::Claim,
+            OwnerAccess::Independent,
+            deadline()
+        ),
         Err(Error::Fenced)
     ));
     let mut maintenance = base.clone();
@@ -1053,6 +1059,7 @@ fn owner_guard_primitives_reject_storage_work_and_unvalidated_publication_candid
             maintenance,
             &descriptor,
             OwnerAdmissionKind::Claim,
+            OwnerAccess::Independent,
             deadline()
         ),
         Err(Error::Lifecycle)
@@ -1080,7 +1087,13 @@ fn owner_guard_primitives_reject_storage_work_and_unvalidated_publication_candid
     let mut wrong_nonce = good.clone();
     wrong_nonce.owner_plan.as_mut().unwrap().phase.nonce += 20;
     assert!(matches!(
-        database.owner_publish(base.clone(), wrong_nonce, &descriptor, deadline()),
+        database.owner_publish(
+            base.clone(),
+            wrong_nonce,
+            &descriptor,
+            OwnerAccess::Independent,
+            deadline()
+        ),
         Err(Error::Corrupt)
     ));
     assert_eq!(objects.inner.operation_count(), count);
@@ -1090,11 +1103,23 @@ fn owner_guard_primitives_reject_storage_work_and_unvalidated_publication_candid
     let mut invalid = good.clone();
     invalid.transition.nonce = 0;
     assert!(matches!(
-        fresh.owner_publish(base.clone(), invalid, &descriptor, deadline()),
+        fresh.owner_publish(
+            base.clone(),
+            invalid,
+            &descriptor,
+            OwnerAccess::Independent,
+            deadline()
+        ),
         Err(Error::Format(_))
     ));
     assert!(matches!(
-        database.owner_publish(base, good, &descriptor, deadline()),
+        database.owner_publish(
+            base,
+            good,
+            &descriptor,
+            OwnerAccess::Independent,
+            deadline()
+        ),
         Err(Error::Corrupt)
     ));
     assert_eq!(database.read_head(deadline()).unwrap().head, claimed.head);

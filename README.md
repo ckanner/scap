@@ -11,13 +11,15 @@ SCAP 面向大量独立租户／Agent 数据库：数据库页面、原请求结
 读池、显式物理 GC 和 S1/S2 已有正式实现及各自本地合同；任意时间 PITR、持续回收与
 成本收敛、目标 AWS/故障域、生产性能及恢复目标仍需独立完成。
 
-当前下一项是有界 invocation 内部阶段计时，之后依据实测决定独立对象 I/O 小并发。
+[R1 invocation 阶段计时](https://github.com/ckanner/scap/blob/4c4b5ce726038da62d073cb70879e11c312cf6d9/docs/engineering/invocation-observation-validation-2026-11-30.md) 已完成固定实际与独立审计。
+本分支继续实现 [HEAD10 持续维护](docs/engineering/maintenance-implementation.md)：核心、HTTP、SDK
+和共享 fleet 已接通，Rust 精确覆盖与完整多轮实际仍在进行；R4 尚未完成。
 组宽 8→4 已完成对照，但采用条件只有本地 2/4、CI 0/4 配对达标，group 继续默认关闭。
 完整的已完成项、真正剩余目标、条件性候选和外部输入见
 [11 月 30 日目标账本](docs/engineering/status-2026-11-30.md)，
 实施次序见[路线图](docs/engineering/roadmap.md)。
 
-机器合同现区分初始 HEAD6、支持 HEAD6–9，以及“GC 已实现／默认未授权删除／长期成本未验收”；
+本分支机器合同区分初始 HEAD6、解码支持 HEAD6–10（HEAD10 待完整验收），以及“GC 已实现／默认未授权删除／长期成本未验收”；
 仓库检查器核对相应生产源码接线。新台账不改写历史测试结果，不代替新的运行时验收。
 
 ## 历史交付与证据

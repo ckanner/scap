@@ -7,22 +7,33 @@ import { CONTROLLER_LIMITS, controllerScopeKey } from './controller_policy.js';
 import { controllerLineage, extendsLineage, retiredWorker } from './controller_lineage.js';
 import { ClientError } from './errors.js';
 import { decimal, record, requireValue } from './wire.js';
+import { maintenanceConfiguration, extendsMaintenance } from './maintenance_controller_policy.js';
 
-function configuration(supplied, previous = new Map()) {
+function configuration(supplied, previous = new Map(), previousMaintenance = new Map()) {
   requireValue(Array.isArray(supplied) && supplied.length > 0 && supplied.length <= CONTROLLER_LIMITS.scopes,
     'Expected one to 128 configured Scopes');
-  const entries = new Map(), known = new Map(previous);
+  const entries = new Map(), known = new Map(previous), knownMaintenance = new Map(previousMaintenance);
   for (const entry of supplied) {
-    record(entry, ['policy', 'token'], ['previousPolicies']);
+    record(entry, ['policy', 'token'], ['previousPolicies', 'maintenance']);
     const lineage = controllerLineage(entry.policy, entry.previousPolicies), policy = lineage.at(-1);
     const key = controllerScopeKey(policy.scope);
     requireValue(!entries.has(key), 'Duplicate configured Scope');
     if (previous.has(key)) extendsLineage(previous.get(key), lineage);
     known.set(key, lineage);
-    entries.set(key, { policy, token: entry.token, previousPolicies: lineage.slice(0, -1) });
+    let maintenance;
+    if (entry.maintenance !== undefined) {
+      const fixed = maintenanceConfiguration(entry.maintenance);
+      if (previousMaintenance.has(key)) extendsMaintenance(previousMaintenance.get(key), fixed.lineage);
+      knownMaintenance.set(key, fixed.lineage);
+      maintenance = Object.freeze({ policy: fixed.policy, previousPolicies: fixed.previousPolicies });
+    }
+    entries.set(key, { policy, token: entry.token, previousPolicies: lineage.slice(0, -1), maintenance });
   }
   requireValue(known.size <= CONTROLLER_LIMITS.scopes, 'Fleet lifetime exceeds 128 distinct Scopes');
   let bytes = 0;
+  for (const lineage of knownMaintenance.values()) {
+    for (const historical of lineage) bytes += Buffer.byteLength(historical.canonical);
+  }
   const workers = new Map(), retired = new Set();
   for (const lineage of known.values()) {
     const policy = lineage.at(-1);
@@ -48,19 +59,21 @@ function configuration(supplied, previous = new Map()) {
         'A retired incarnation cannot remain active in another Scope');
     }
   }
-  return { entries, known };
+  return { entries, known, knownMaintenance };
 }
 
 export class OwnerControllerFleet {
   #controllers = new Map(); #active = new Map(); #tenants = new Map(); #reports = new Map();
   #transport; #recoveries = 0; #cursor = 0; #closed = false; #closing;
   #known; #revision; #reloading; #updating = false; #predecessors = new Map();
+  #knownMaintenance; #preferredRecovery = 'owner';
+  #recoveryCursors = { owner: 0, maintenance: 0 };
 
   constructor(options) {
     record(options, ['entries'], ['transport', 'revision']);
     this.#revision = options.revision === undefined ? null : decimal(options.revision);
-    const { entries, known } = configuration(options.entries);
-    this.#known = known;
+    const { entries, known, knownMaintenance } = configuration(options.entries);
+    this.#known = known; this.#knownMaintenance = knownMaintenance;
     this.#transport = options.transport === undefined ? new ControllerHttp() : options.transport;
     requireValue(this.#transport !== null && typeof this.#transport.fetch === 'function' &&
       typeof this.#transport.close === 'function', 'Expected an owned HTTP transport with a joinable close');
@@ -71,9 +84,9 @@ export class OwnerControllerFleet {
 
   #construct(entries) {
     const controllers = new Map();
-    for (const [key, { policy, token, previousPolicies }] of entries) {
+    for (const [key, { policy, token, previousPolicies, maintenance }] of entries) {
       const tenant = policy.scope.deployment + ':' + policy.scope.tenant;
-      controllers.set(key, { tenant, controller: new OwnerController({ policy, token, previousPolicies,
+      controllers.set(key, { tenant, controller: new OwnerController({ policy, token, previousPolicies, maintenance,
         fetch: (...args) => this.#transport.fetch(...args) }) });
     }
     return controllers;
@@ -91,7 +104,7 @@ export class OwnerControllerFleet {
       record(options, ['revision', 'entries']);
       revision = decimal(options.revision);
       requireValue(this.#revision !== null && BigInt(revision) > BigInt(this.#revision), 'Fleet revision must strictly advance');
-      configured = configuration(options.entries, this.#known);
+      configured = configuration(options.entries, this.#known, this.#knownMaintenance);
       controllers = this.#construct(configured.entries);
     } catch (error) { return Promise.reject(error); }
     this.#updating = true;
@@ -105,7 +118,7 @@ export class OwnerControllerFleet {
         const previous = this.#predecessors.get(key);
         if (previous !== undefined) controller.inheritUncertainty(previous);
       }
-      this.#controllers = controllers; this.#known = configured.known;
+      this.#controllers = controllers; this.#known = configured.known; this.#knownMaintenance = configured.knownMaintenance;
       this.#revision = revision; this.#cursor = 0;
       return Object.freeze({ revision, scopes: controllers.size });
     })().catch((error) => {
@@ -129,19 +142,38 @@ export class OwnerControllerFleet {
     return reports;
   }
 
+  async join() { await Promise.all(this.#active.values()); }
+
   poll() {
     if (this.#closed) throw new ClientError('ABORTED', 'The fleet is closed');
     if (this.#updating) return Object.freeze({ started: 0, ...this.snapshot() });
     const entries = [...this.#controllers], now = performance.now(), start = this.#cursor;
+    const order = Array.from({ length: entries.length }, (_, offset) => (start + offset) % entries.length);
+    if (this.#recoveries < CONTROLLER_LIMITS.recoveries) {
+      const choose = (domain) => Array.from({ length: entries.length }, (_, offset) =>
+        (this.#recoveryCursors[domain] + offset) % entries.length).find((index) => {
+          const [key, { tenant, controller }] = entries[index];
+          return !this.#active.has(key) && controller.nextTickAt <= now &&
+            (this.#tenants.get(tenant) ?? 0) < CONTROLLER_LIMITS.tenantTicks && controller.needsRecovery &&
+            (controller.recoveryClass ?? 'owner') === domain;
+        });
+      const preferred = choose(this.#preferredRecovery) ?? choose(this.#preferredRecovery === 'owner' ? 'maintenance' : 'owner');
+      if (preferred !== undefined) { order.splice(order.indexOf(preferred), 1); order.unshift(preferred); }
+    }
     let started = 0;
     for (let offset = 0; offset < entries.length && this.#active.size < CONTROLLER_LIMITS.ticks; offset++) {
-      const index = (start + offset) % entries.length, [key, { tenant, controller }] = entries[index];
+      const index = order[offset], [key, { tenant, controller }] = entries[index];
       const tenantCount = this.#tenants.get(tenant) ?? 0;
       if (this.#active.has(key) || controller.nextTickAt > now || tenantCount >= CONTROLLER_LIMITS.tenantTicks ||
         (controller.needsRecovery && this.#recoveries >= CONTROLLER_LIMITS.recoveries)) continue;
       const recovery = controller.needsRecovery;
       this.#tenants.set(tenant, tenantCount + 1);
-      if (recovery) this.#recoveries++;
+      if (recovery) {
+        this.#recoveries++;
+        const domain = controller.recoveryClass ?? 'owner';
+        this.#preferredRecovery = domain === 'owner' ? 'maintenance' : 'owner';
+        this.#recoveryCursors[domain] = (index + 1) % entries.length;
+      }
       const finished = controller.tick().then((report) => { this.#reports.set(key, report); }, () => {
         this.#reports.set(key, Object.freeze({ version: 1, scope: controller.policy.scope,
           policyDigest: controller.policy.digest, state: 'blocked', reason: 'CONTROLLER_FAILURE',

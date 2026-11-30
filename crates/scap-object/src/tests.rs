@@ -59,6 +59,7 @@ struct State {
     corrupt_create: bool,
     gets: usize,
     operations: usize,
+    operation_trace: Vec<(bool, String)>,
     fail_at: Option<usize>,
     preserve_replaced_etag: bool,
     replace: Option<(usize, String, Vec<u8>)>,
@@ -68,6 +69,20 @@ struct State {
 }
 
 impl Memory {
+    pub(super) fn operation_trace(&self) -> Vec<(bool, String)> {
+        self.inner.lock().unwrap().operation_trace.clone()
+    }
+    pub(super) fn fork(&self) -> Arc<Self> {
+        let state = self.inner.lock().unwrap();
+        Arc::new(Self {
+            inner: Mutex::new(State {
+                values: state.values.clone(),
+                serial: state.serial,
+                ..State::default()
+            }),
+        })
+    }
+
     pub(super) fn operation_count(&self) -> usize {
         self.inner.lock().unwrap().operations
     }
@@ -168,6 +183,7 @@ impl Objects for Memory {
         }
         let mut state = self.inner.lock().unwrap();
         state.operations += 1;
+        state.operation_trace.push((false, key.to_owned()));
         if state.fail_at == Some(state.operations) {
             return Err(StoreError::Unknown);
         }
@@ -220,6 +236,7 @@ impl Objects for Memory {
         }
         let mut state = self.inner.lock().unwrap();
         state.operations += 1;
+        state.operation_trace.push((true, key.to_owned()));
         state.put_keys.push(key.to_owned());
         if state.fail_at == Some(state.operations) {
             return Err(StoreError::Unknown);
@@ -348,6 +365,88 @@ fn explicit_creation_rejects_reuse_and_missing_is_not_auto_initialized() {
         Err(Error::Format(_))
     ));
     assert!(matches!(request(1, 1, 7, &[]), Err(Error::Sql(_))));
+}
+
+#[test]
+fn maintenance_status_needs_admin_but_no_payload_read_or_ready_lifecycle() {
+    for lifecycle in [
+        Lifecycle::Ready,
+        Lifecycle::Maintenance,
+        Lifecycle::Deleted,
+        Lifecycle::Provisioning,
+    ] {
+        let (objects, database) = fixture();
+        let mut head = database.read_head(deadline()).unwrap().head;
+        head.active = false;
+        head.lifecycle = lifecycle;
+        head.policy[0].read = false;
+        head.policy[0].write = false;
+        head.policy.push(Permission {
+            principal: 8,
+            read: true,
+            write: false,
+            admin: false,
+        });
+        if head.lifecycle == Lifecycle::Provisioning {
+            head.creation = Some(NamedCreation {
+                creator: 7,
+                operation: 1,
+                name_hash: "a".repeat(64),
+                descriptor_hash: "b".repeat(64),
+            });
+        }
+        let key = head_key(&database.scope);
+        objects.set(key.clone(), encode_head(&head).unwrap());
+        for (stored_key, _) in objects.entries() {
+            if stored_key != key {
+                objects.remove(&stored_key);
+            }
+        }
+        let operations = objects.operation_count();
+        let puts = objects.puts_for(&key);
+        assert_eq!(database.maintenance_status(7, deadline()).unwrap(), head);
+        assert_eq!(objects.operation_count(), operations + 1);
+        assert!(matches!(
+            database.maintenance_status(8, deadline()),
+            Err(Error::Denied)
+        ));
+        assert_eq!(objects.operation_count(), operations + 2);
+        assert_eq!(objects.puts_for(&key), puts);
+    }
+}
+
+#[test]
+fn maintenance_status_refreshes_acl_and_preserves_head_transport_failures() {
+    let (objects, database) = fixture();
+    let original = database.maintenance_status(7, deadline()).unwrap();
+    let mut changed = Database::next(&original, 99).unwrap();
+    changed.auth_epoch += 1;
+    changed.policy[0].admin = false;
+    changed.policy.push(Permission {
+        principal: 8,
+        read: false,
+        write: false,
+        admin: true,
+    });
+    let key = head_key(&database.scope);
+    objects.set(key.clone(), encode_head(&changed).unwrap());
+    assert!(matches!(
+        database.maintenance_status(7, deadline()),
+        Err(Error::Denied)
+    ));
+    assert_eq!(database.maintenance_status(8, deadline()).unwrap(), changed);
+    let puts = objects.puts_for(&key);
+    objects.fail(false, key.clone(), StoreError::Unknown);
+    assert!(matches!(
+        database.maintenance_status(8, deadline()),
+        Err(Error::Store(StoreError::Unknown))
+    ));
+    objects.remove(&key);
+    assert!(matches!(
+        database.maintenance_status(8, deadline()),
+        Err(Error::Store(StoreError::Missing))
+    ));
+    assert_eq!(objects.puts_for(&key), puts);
 }
 
 #[test]

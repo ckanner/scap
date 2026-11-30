@@ -3,6 +3,7 @@
 
 use crate::format::*;
 use crate::head_publication::PreparedHead;
+use crate::maintenance::{AdvanceStep, OwnerAccess};
 use crate::object_context::ObjectContext;
 use crate::owner_format::{self, OwnerDescriptor, OwnerProof, MAX_DESCRIPTOR, MAX_PROOF};
 pub use crate::owner_format::{
@@ -261,7 +262,22 @@ impl Database {
         let mut terminal = head.clone();
         terminal.revision = head.revision.checked_add(2).ok_or(Error::Limit)?;
         terminal.head_serial = head.head_serial.checked_add(2).ok_or(Error::Limit)?;
-        if !crate::snapshot_format::cleanup_room(&terminal) {
+        if let Some(maintenance) = terminal.maintenance.as_mut() {
+            if let Some(intent) = &maintenance.pending {
+                if !matches!(
+                    intent.work,
+                    crate::maintenance::MaintenanceWork::OwnerActivate {}
+                ) {
+                    return Err(Error::Fenced);
+                }
+            }
+            // This is a capacity calculation for the eventual Active/Aborted
+            // candidate, where the managed intent ends in the same CAS.
+            maintenance.pending = None;
+        }
+        if !crate::snapshot_format::cleanup_room(&terminal)
+            || !crate::maintenance_validation::room(&terminal)
+        {
             return Err(Error::Limit);
         }
         Ok(())
@@ -272,7 +288,9 @@ impl Database {
             OwnerMode::Takeover => {
                 let mut next = head.clone();
                 next.owner_epoch = head.owner_epoch.checked_add(1).ok_or(Error::Limit)?;
-                if !crate::snapshot_format::cleanup_room(&next) {
+                if !crate::snapshot_format::cleanup_room(&next)
+                    || !crate::maintenance_validation::room(&next)
+                {
                     return Err(Error::Limit);
                 }
             }
@@ -293,6 +311,16 @@ impl Database {
         input: &PrepareOwnerInput,
         deadline: Instant,
     ) -> Result<OwnerPreparation, Error> {
+        self.owner_prepare_inner(principal, input, OwnerAccess::Independent, deadline)
+    }
+
+    pub(crate) fn owner_prepare_inner(
+        &self,
+        principal: u64,
+        input: &PrepareOwnerInput,
+        access: OwnerAccess<'_>,
+        deadline: Instant,
+    ) -> Result<OwnerPreparation, Error> {
         input.validate().map_err(Error::Format)?;
         let deadline = self.options.deadline(deadline, false);
         let database = self.owner_budget(deadline);
@@ -302,6 +330,8 @@ impl Database {
         // caller. A slow descriptor GET must not preserve an old ADMIN grant.
         let mut stored = database.objects.get(&key, MAX_DESCRIPTOR, deadline);
         let base = database.owner_head(principal, deadline)?;
+        access.check(&base.head, &AdvanceStep::OwnerPrepare {})?;
+        access.input(&base.head, input)?;
         if matches!(stored, Err(StoreError::Missing)) {
             // Missing was observed before this HEAD. Another caller may have
             // created and admitted the descriptor in between those reads.
@@ -340,7 +370,7 @@ impl Database {
         {
             return Ok(OwnerPreparation::Pending(marker.reference.clone()));
         }
-        if input.creator != principal {
+        if input.creator != principal && !access.managed() {
             return Err(Error::Denied);
         }
         if input.expected_revision != base.head.revision
@@ -505,8 +535,9 @@ impl Database {
     fn owner_publish(
         &self,
         base: Snapshot,
-        next: Head,
+        mut next: Head,
         descriptor: &OwnerDescriptor,
+        access: OwnerAccess<'_>,
         deadline: Instant,
     ) -> Result<OwnerObservation, Error> {
         let marker = next
@@ -516,6 +547,7 @@ impl Database {
         self.owner_marker(descriptor, marker)?;
         self.healthy_in(base.head.storage.active_generation)?;
         let accepted = Some(marker.clone());
+        crate::maintenance::owner_transition(&base.head, &mut next, access)?;
         let candidate = VerifiedOwnerTransition {
             base,
             next: next.clone(),
@@ -530,6 +562,7 @@ impl Database {
         base: Snapshot,
         descriptor: &OwnerDescriptor,
         kind: OwnerAdmissionKind,
+        access: OwnerAccess<'_>,
         deadline: Instant,
     ) -> Result<OwnerObservation, Error> {
         Self::owner_admission(&base.head)?;
@@ -543,7 +576,7 @@ impl Database {
         };
         // The same immutable base passed owner_admission's +2 reservation.
         let mut next = Self::next(&base.head, nonce).expect("owner admission reserved counters");
-        if next.format != 9 {
+        if next.format < 9 {
             next.format = 8;
         }
         next.active = false;
@@ -567,7 +600,7 @@ impl Database {
                 owner_instance: next.owner_instance,
             },
         });
-        self.owner_publish(base, next, descriptor, deadline)
+        self.owner_publish(base, next, descriptor, access, deadline)
     }
 
     pub fn owner_claim(
@@ -576,17 +609,40 @@ impl Database {
         reference: &OwnerPlanRef,
         deadline: Instant,
     ) -> Result<OwnerObservation, Error> {
+        self.owner_claim_inner(principal, reference, OwnerAccess::Independent, deadline)
+    }
+
+    pub(crate) fn owner_claim_inner(
+        &self,
+        principal: u64,
+        reference: &OwnerPlanRef,
+        access: OwnerAccess<'_>,
+        deadline: Instant,
+    ) -> Result<OwnerObservation, Error> {
         let deadline = self.options.deadline(deadline, false);
         let database = self.owner_budget(deadline);
         let base = database.owner_head(principal, deadline)?;
+        access.check(
+            &base.head,
+            &AdvanceStep::OwnerClaim {
+                expected_worker_instance: self.worker,
+            },
+        )?;
         let descriptor = database.owner_reference(reference, deadline)?;
+        access.input(&base.head, &descriptor.input)?;
         if self.worker != descriptor.input.target_worker {
             return Err(Error::Fenced);
         }
         if !descriptor.matches(&base) {
             return database.owner_observe(principal, base, &descriptor, deadline);
         }
-        database.owner_start(base, &descriptor, OwnerAdmissionKind::Claim, deadline)
+        database.owner_start(
+            base,
+            &descriptor,
+            OwnerAdmissionKind::Claim,
+            access,
+            deadline,
+        )
     }
 
     /// At most one HEAD CAS: an unaccepted plan first installs Cancelling;
@@ -597,10 +653,22 @@ impl Database {
         reference: &OwnerPlanRef,
         deadline: Instant,
     ) -> Result<OwnerObservation, Error> {
+        self.owner_abort_inner(principal, reference, OwnerAccess::Independent, deadline)
+    }
+
+    pub(crate) fn owner_abort_inner(
+        &self,
+        principal: u64,
+        reference: &OwnerPlanRef,
+        access: OwnerAccess<'_>,
+        deadline: Instant,
+    ) -> Result<OwnerObservation, Error> {
         let deadline = self.options.deadline(deadline, false);
         let database = self.owner_budget(deadline);
         let base = database.owner_head(principal, deadline)?;
+        access.check(&base.head, &AdvanceStep::OwnerPrepare {})?;
         let descriptor = database.owner_reference(reference, deadline)?;
+        access.input(&base.head, &descriptor.input)?;
         if let Some(marker) = base
             .head
             .owner_plan
@@ -615,11 +683,17 @@ impl Database {
                     descriptor.input.nonces.abort,
                 )
                 .expect("validated pending HEAD reserves its terminal counters");
-                return database.owner_publish(base, next, &descriptor, deadline);
+                return database.owner_publish(base, next, &descriptor, access, deadline);
             }
         }
         if descriptor.matches(&base) {
-            return database.owner_start(base, &descriptor, OwnerAdmissionKind::Cancel, deadline);
+            return database.owner_start(
+                base,
+                &descriptor,
+                OwnerAdmissionKind::Cancel,
+                access,
+                deadline,
+            );
         }
         database.owner_observe(principal, base, &descriptor, deadline)
     }
@@ -633,10 +707,34 @@ impl Database {
         directory: &Path,
         deadline: Instant,
     ) -> Result<(OwnerObservation, Option<Session>), Error> {
+        self.owner_resume_inner(
+            principal,
+            reference,
+            directory,
+            OwnerAccess::Independent,
+            deadline,
+        )
+    }
+
+    pub(crate) fn owner_resume_inner(
+        &self,
+        principal: u64,
+        reference: &OwnerPlanRef,
+        directory: &Path,
+        access: OwnerAccess<'_>,
+        deadline: Instant,
+    ) -> Result<(OwnerObservation, Option<Session>), Error> {
         let deadline = self.options.deadline(deadline, true);
         let database = self.owner_budget(deadline);
         let base = database.owner_head(principal, deadline)?;
+        access.check(
+            &base.head,
+            &AdvanceStep::OwnerResume {
+                expected_worker_instance: self.worker,
+            },
+        )?;
         let descriptor = database.owner_reference(reference, deadline)?;
+        access.input(&base.head, &descriptor.input)?;
         if self.worker != descriptor.input.target_worker {
             return Err(Error::Fenced);
         }
@@ -664,7 +762,7 @@ impl Database {
             descriptor.input.nonces.activate,
         )
         .expect("validated pending HEAD reserves its terminal counters");
-        let observation = database.owner_publish(base, next, &descriptor, deadline)?;
+        let observation = database.owner_publish(base, next, &descriptor, access, deadline)?;
         Ok((observation, Some(session)))
     }
 }

@@ -47,6 +47,7 @@ impl PreparedHead {
         next: &Head,
         deadline: Instant,
     ) -> Result<Self, Error> {
+        crate::maintenance::ordinary_transition(&base.head, next)?;
         if next.storage != base.head.storage
             || base.head.storage.terminal.is_some()
             || next.owner_plan != base.head.owner_plan
@@ -112,12 +113,23 @@ impl PreparedHead {
         deadline: Instant,
     ) -> Result<Self, Error> {
         let (base, next) = candidate.into_parts();
+        crate::maintenance::legacy_mutation(&base.head)?;
         Self::bound(database, &base, &next, deadline)
     }
 
     pub(super) fn snapshot(
         database: &Database,
         candidate: crate::snapshot::VerifiedSnapshotTransition,
+        deadline: Instant,
+    ) -> Result<Self, Error> {
+        let (base, next) = candidate.into_parts();
+        crate::maintenance::snapshot_unmanaged_transition(&base.head, &next)?;
+        Self::bound(database, &base, &next, deadline)
+    }
+
+    pub(super) fn maintenance(
+        database: &Database,
+        candidate: crate::maintenance::VerifiedMaintenanceTransition,
         deadline: Instant,
     ) -> Result<Self, Error> {
         let (base, next) = candidate.into_parts();
@@ -134,6 +146,7 @@ impl PreparedHead {
         deadline: Instant,
     ) -> Result<Self, Error> {
         let (base, next) = candidate.into_parts();
+        crate::maintenance::ordinary_transition(&base.head, &next)?;
         Self::bound(database, &base, &next, deadline)
     }
 
@@ -143,6 +156,7 @@ impl PreparedHead {
         deadline: Instant,
     ) -> Result<Self, Error> {
         let (base, next, members) = candidate.into_parts();
+        crate::maintenance::ordinary_transition(&base.head, &next)?;
         Self::bound_step(database, &base, &next, members, deadline)
     }
 
@@ -178,7 +192,9 @@ impl PreparedHead {
             if next.head_serial != serial {
                 return Err(Error::Format(FormatError::Invalid));
             }
-            if !crate::snapshot_format::cleanup_room(next) {
+            if !crate::snapshot_format::cleanup_room(next)
+                || !crate::maintenance_validation::room(next)
+            {
                 return Err(Error::Limit);
             }
             let bytes = encode_head(next).map_err(Error::Format)?;

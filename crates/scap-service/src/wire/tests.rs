@@ -364,6 +364,7 @@ fn public_resolutions_keep_original_receipts_and_status_hides_policy() {
         snapshots: None,
         snapshot_limits: None,
         restore_origin: None,
+        maintenance: None,
         scope,
         revision: 2,
         transition: receipt_value.transition.clone(),

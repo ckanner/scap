@@ -8,12 +8,13 @@ import { resourceRejection } from './resource_rejection.js';
 
 const MAX_WIRE_BYTES = 96 * 1024 * 1024;
 const RECOVERY = new Set(['open', 'activate', 'compact_copy', 'gc_prepare', 'gc_resume', 'owner_resume', 'resume_restore']);
+const MAINTENANCE_RECOVERY = new Set(['compact_copy', 'gc_discover', 'gc_dispose', 'owner_resume']);
 const DATA = new Set(['create', 'execute', 'query']);
 const CATALOGUE = new Set(['prepare_create', 'resume_create', 'abort_create',
   'inspect_create_operation', 'prepare_restore', 'inspect_restore', 'abort_restore',
   'resolve_name', 'delete_name', 'named_storage_status', 'retire_named_storage']);
 const DISCOVERY = new Set(['list_names', 'deployment_inventory']);
-const READ = new Set(['status', 'query', 'open', 'storage_status', 'named_storage_status',
+const READ = new Set(['status', 'query', 'open', 'storage_status', 'maintenance_status', 'named_storage_status',
   'inspect_create_operation', 'inspect_restore', 'resolve_name', 'owner_inspect', 'snapshot_inspect', 'snapshot_list', ...DISCOVERY]);
 
 export function duration(value) {
@@ -70,7 +71,8 @@ export class Transport {
 
   async call(body, reference, decode, options = {}) {
     record(options, [], ['timeoutMs', 'signal']);
-    const recovery = RECOVERY.has(body.operation);
+    const recovery = RECOVERY.has(body.operation) ||
+      (body.operation === 'maintenance_advance' && MAINTENANCE_RECOVERY.has(body.step.kind));
     const timeout = duration(options.timeoutMs === undefined ?
       (recovery ? this.#recoveryTimeout : this.#timeout) : options.timeoutMs);
     const signal = options.signal;

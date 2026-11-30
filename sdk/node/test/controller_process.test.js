@@ -6,6 +6,7 @@ import { readControllerEntries, readControllerConfiguration, runControllerFleet,
 import { OwnerControllerFleet } from '../src/controller_fleet.js';
 import { config, policy } from './controller_policy.test.js';
 import { OPTIONS } from './owner_fixture.js';
+import { policy as maintenancePolicy } from './maintenance_fixture.js';
 
 const variable = 'SCAP_UNIT_CONTROLLER_PROCESS_TOKEN';
 const document = () => ({ version: 1, scopes: [{ policy: config(), tokenEnv: variable }] });
@@ -41,6 +42,19 @@ test('configuration uses bounded exact file reads, explicit environment credenti
   const previous = process.env[variable]; process.env[variable] = OPTIONS.token;
   try { assert.equal(readControllerEntries('/config.json')[0].token, OPTIONS.token); }
   finally { if (previous === undefined) delete process.env[variable]; else process.env[variable] = previous; }
+});
+
+test('version one and two process configurations load complete bounded maintenance approvals', (t) => {
+  for (const version of [1, 2]) {
+    const value = document(); value.version = version;
+    value.scopes[0].maintenance = { policy: maintenancePolicy(), previousPolicies: [] };
+    if (version === 2) { value.revision = '2'; value.scopes[0].previousPolicies = []; }
+    file(t, value); const loaded = readControllerConfiguration('/config', environment);
+    assert.deepEqual(loaded.entries[0].maintenance.policy, maintenancePolicy());
+    assert.equal(Object.isFrozen(loaded.entries[0].maintenance.previousPolicies), true); t.mock.restoreAll();
+  }
+  const value = document(); value.scopes[0].maintenance = { policy: maintenancePolicy(), extra: true };
+  file(t, value); assert.throws(() => readControllerConfiguration('/config', environment), { code: 'CONFIG' });
 });
 
 test('configuration rejects oversized, changing, nonregular, unreadable and malformed files without secret diagnostics', (t) => {

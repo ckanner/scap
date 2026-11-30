@@ -93,7 +93,7 @@ impl Engine {
             None => {
                 let database = match Database::with_options(
                     self.objects.clone(),
-                    scope,
+                    scope.clone(),
                     self.worker,
                     self.options.clone(),
                 ) {
@@ -102,6 +102,7 @@ impl Engine {
                 };
                 Cached {
                     database,
+                    scope,
                     session: None,
                     touched: 0,
                 }

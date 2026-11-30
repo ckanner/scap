@@ -1,7 +1,7 @@
 /** Compile-only public API contract; it never supplies runtime coverage. */
-import { CatalogueClient, DiscoveryClient, Client, RoutedClient, OwnerClient, OwnerPlanClient, OwnerController, OwnerControllerFleet, ControllerHttp, readControllerEntries, readControllerConfiguration, runControllerFleet, createControllerPolicy, RouteError, OwnerReconcileError, UnknownError, RemoteError,
+import { CatalogueClient, DiscoveryClient, Client, RoutedClient, OwnerClient, OwnerPlanClient, OwnerController, OwnerControllerFleet, ControllerHttp, readControllerEntries, readControllerConfiguration, runControllerFleet, createControllerPolicy, createMaintenancePolicy, maintenancePolicyDigest, RouteError, OwnerReconcileError, UnknownError, RemoteError,
   type SavedOwnerInput, type PreparedOwner, type OwnerPreparation, type OwnerObservation, type OwnerPlan,
-  type SavedSnapshotInput, type PreparedSnapshot, type SnapshotObservation, type SnapshotListing,
+  type SavedSnapshotInput, type PreparedSnapshot, type SnapshotObservation, type SnapshotListing, type MaintenanceStatus,
   type DatabaseStatus, type SweepReport, type OwnerIntent, type ActiveOwner, type OwnerInspection, type NamePage, type InventoryPage, type Creation, type PreparedCreate,
   type CreationProgress, type AbortProgress, type DeletionProgress, type Named, type PreparedRestore, type RestoreProgress,
   type CatalogueIntent, type CatalogueResult, type ResourceRejection } from '../src/client.js';
@@ -110,6 +110,48 @@ async function contract() {
   // @ts-expect-error Normal deletion preserves its explicit original HEAD revision.
   client.deleteName({ creation, control_operation: '13', expected_name_revision: '2', nonce: '13' });
   const db = new Client({ endpoint: 'https://example.invalid/v1', token: 'synthetic-typecheck-only-credential', scope, principal: '7' });
+  const maintenance: MaintenanceStatus = await db.maintenanceStatus();
+  const retainedBytes: string = maintenance.current_window.result_bytes;
+  const fullWindow: boolean = maintenance.current_window.full;
+  const maintenancePolicy = createMaintenancePolicy({ version: 1, creator: '7', close_full: false,
+    capture_every_closed_windows: null, keep_last_managed_points: 0, compact_every_closed_windows: null,
+    gc: false, sweep_interval_ms: '0', owner_policy_digest: null, activate_after_compaction: false,
+    max_allocated_generations: '1', max_snapshot_attempts: '0', max_activation_attempts: '0',
+    step_timeout_ms: '30000', recovery_timeout_ms: '1800000' });
+  const maintenanceDigest: string = maintenancePolicyDigest(maintenancePolicy);
+  const sharedMaintenance = new OwnerControllerFleet({ entries: [{ policy, token: 'synthetic-typecheck-only-credential',
+    maintenance: { policy: maintenancePolicy, previousPolicies: [] } }] });
+  sharedMaintenance.poll(); await sharedMaintenance.join();
+  const managedReport = sharedMaintenance.takeReports()[0];
+  if (managedReport && 'workDomain' in managedReport) {
+    const domain: 'owner' | 'maintenance' = managedReport.workDomain;
+    const currentMaintenance: MaintenanceStatus | null = managedReport.maintenance;
+    void domain; void currentMaintenance;
+  }
+  await sharedMaintenance.close();
+  const configuredMaintenance: MaintenanceStatus = await db.maintenanceConfigure({ expected_head_serial: '9',
+    expected_policy_epoch: null, policy: maintenancePolicy, enabled: false, initial_snapshot_limits: null,
+    adoption: { kind: 'none' } });
+  await db.maintenanceAccept({ expected_head_serial: '10', policy_epoch: '1', mode: 'explicit', action: { kind: 'capture' } });
+  if (configuredMaintenance.maintenance?.pending) {
+    const intent = configuredMaintenance.maintenance.pending.reference;
+    await db.maintenanceAdvance({ intent, step: { kind: 'owner_resume', expected_worker_instance: '10' } });
+    await db.maintenanceCancel({ expected_head_serial: '11', target: { kind: 'accepted', intent }, pause_after: true });
+    // @ts-expect-error A managed owner continuation requires its original fixed worker guard.
+    db.maintenanceAdvance({ intent, step: { kind: 'owner_resume' } });
+    // @ts-expect-error Persisted original admission is immutable.
+    configuredMaintenance.maintenance.pending.original.admission.expected_head_serial = '9';
+  }
+  await db.maintenancePause({ expected_head_serial: '12', policy_epoch: '1' });
+  // @ts-expect-error Policy counters remain exact strings across the HTTP boundary.
+  maintenancePolicy.max_snapshot_attempts = 9007199254740993;
+  // @ts-expect-error RetireStorage requires an explicit typed original source, never arbitrary object keys.
+  db.maintenanceAccept({ expected_head_serial: '12', policy_epoch: '1', mode: 'explicit', action: { kind: 'retire_storage' } });
+  // @ts-expect-error Management observations cannot change persisted policy.
+  maintenance.snapshots.managed_count = 1;
+  // @ts-expect-error A metadata read never accepts a client-supplied cursor.
+  db.maintenanceStatus({ after: 'untrusted' });
+  void retainedBytes; void fullWindow; void maintenanceDigest;
   const guarded: DatabaseStatus = await db.guardedStatus('10', { timeoutMs: 1000 });
   const snapshotInput: SavedSnapshotInput = db.prepareSnapshotInput({ creator: '7', operation: '61',
     expected_revision: guarded.revision, expected_head_serial: guarded.head_serial, label: 'before migration' });
