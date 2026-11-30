@@ -20,6 +20,15 @@ EXCLUDED = {
 }
 TEXT_SUFFIXES = {".md", ".json", ".py", ".yaml", ".yml", ".rs", ".toml", ".ts", ".mjs", ".sh"}
 TEXT_NAMES = {".gitignore", ".gitattributes", ".editorconfig"}
+RUNTIME_SOURCES = (
+    "crates/scap-object/src/lib.rs",
+    "crates/scap-object/src/format.rs",
+    "crates/scap-object/src/reclamation.rs",
+    "crates/scap-service/src/config.rs",
+    "crates/scap-service/src/daemon.rs",
+    "crates/scap-service/src/engine.rs",
+    "crates/scap-object-store/src/gc.rs",
+)
 REQUIRED = (
     "README.md",
     "AGENTS.md",
@@ -31,6 +40,7 @@ REQUIRED = (
     "docs/operations/runbooks.md",
     "docs/engineering/validation.md",
     "docs/engineering/roadmap.md",
+    "docs/engineering/status-2026-11-30.md",
     "docs/engineering/object-runtime.md",
     "docs/engineering/object-authority-n0.md",
     "docs/engineering/testability-and-coverage.md",
@@ -43,7 +53,7 @@ REQUIRED = (
     "contracts/design-contract.json",
     ".github/workflows/docs.yml",
     ".github/workflows/quality.yml",
-)
+) + RUNTIME_SOURCES
 
 
 def markdown_targets(text: str) -> list[str]:
@@ -140,7 +150,7 @@ def check_contract(text: str) -> list[str]:
         contract = json.loads(text)
         checks = {
             "object-native contract version": (
-                type(contract["schema_version"]) is int and contract["schema_version"] == 2
+                type(contract["schema_version"]) is int and contract["schema_version"] == 3
             ),
             "object-native prototype status": contract["status"] == "object-native-prototype",
             "implementation remains incomplete": contract["implementation_complete"] is False,
@@ -158,9 +168,13 @@ def check_contract(text: str) -> list[str]:
             ),
             "local disk is not authoritative": contract["storage"]["local_disk_authoritative"] is False,
             "immutable objects are create-only": contract["storage"]["immutable_create_only"] is True,
-            "physical GC remains unimplemented": contract["storage"]["physical_gc_implemented"] is False,
+            "physical GC is implemented": contract["storage"]["physical_gc_implemented"] is True,
+            "physical GC remains opt in": contract["storage"]["gc_enabled_by_default"] is False,
             "AWS Standard remains unvalidated": contract["targets"]["aws_standard_validated"] is False,
             "production SLO remains unvalidated": contract["targets"]["production_slo_validated"] is False,
+            "long-running GC cost remains unvalidated": (
+                contract["targets"]["long_running_gc_cost_validated"] is False
+            ),
             "no PostgreSQL initial scope": (
                 contract["scope"]["postgresql_in_initial_scope"] is False
             ),
@@ -176,7 +190,8 @@ def check_contract(text: str) -> list[str]:
             "no legacy SDK": contract["compatibility"]["legacy_sdk"] is False,
             "no dual backend": contract["compatibility"]["dual_backend"] is False,
             "configurable production capacity profile": contract["profile"] == {
-                "head_format": 5,
+                "initial_head_format": 6,
+                "supported_head_formats": [6, 7, 8, 9],
                 "object_format": 2,
                 "catalogue_format": 1,
                 "page_size": 4096,
@@ -204,6 +219,75 @@ def check_contract(text: str) -> list[str]:
     except (json.JSONDecodeError, KeyError, TypeError) as error:
         return [f"invalid design contract structure: {error}"]
     return [f"design contract mismatch: {name}" for name, ok in checks.items() if not ok]
+
+
+def check_runtime_contract(root: Path, contract: dict) -> list[str]:
+    """Detect stale capability claims against current production source witnesses.
+
+    These deliberately narrow structural checks do not parse arbitrary Rust or
+    establish protocol correctness. Compilation, unit coverage and actual fault
+    contracts remain separate gates. A changed implementation must update the
+    witness deliberately instead of silently preserving an old status claim.
+    """
+    sources = {}
+    failures = []
+    for relative in RUNTIME_SOURCES:
+        try:
+            source = (root / relative).read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            failures.append(f"cannot read runtime contract source: {relative}: {error}")
+            continue
+        # Ignore ordinary comments so a removed declaration is not kept alive
+        # by its explanation. This is a structural witness, not a Rust lexer.
+        source = re.sub(r"/\*.*?\*/|//[^\n]*", " ", source, flags=re.DOTALL)
+        sources[relative] = re.sub(r"\s+", " ", source)
+    if failures:
+        return failures
+
+    core, codec, reclamation, config, daemon, engine, transport = (
+        sources[relative] for relative in RUNTIME_SOURCES
+    )
+    initial = re.search(r"fn initial_head\b.*?let head = Head \{ format: (\d+),", core)
+    accepted = re.search(r"check\(matches!\(self\.format, (\d+)\.\.=(\d+)\)\)\?;", codec)
+    checks = {
+        "initial HEAD producer matches the declared format": (
+            initial is not None
+            and int(initial[1]) == contract["profile"]["initial_head_format"]
+        ),
+        "HEAD decoder matches the declared supported formats": (
+            accepted is not None
+            and list(range(int(accepted[1]), int(accepted[2]) + 1))
+            == contract["profile"]["supported_head_formats"]
+        ),
+        "physical GC core retains checkpoint and original ETag deletion": all(
+            fragment in reclamation for fragment in (
+                "pub fn gc_prepare(", "pub fn gc_resume(",
+                "base.head.storage.retired(generation)",
+                "next.storage.sweep = Some(SweepCheckpoint",
+                ".delete(&prefix, &entry.hash, &entry.etag, deadline)",
+            )
+        ),
+        "physical GC is connected to service actions": all(
+            fragment in engine for fragment in (
+                "Action::GcPrepare {", "Action::GcResume {", "self.collector(deployment)?",
+                "database.gc_prepare(", "database.gc_resume(",
+            )
+        ),
+        "GC credentials remain optional with no implicit backend": (
+            "pub gc: Option<GarbageConfig>" in config
+            and "fn gc_backend(" in daemon
+            and "configured: Option<PreparedGarbage>" in daemon
+            and re.search(r"None => \{ if deployment\.is_some\(\) \{.*?\} Ok\(None\) \}", daemon)
+            is not None
+        ),
+        "physical deletion retains an If-Match transport": all(
+            fragment in transport for fragment in (
+                "impl Garbage for GcS3", ".request(Method::DELETE, &key, None, Some(etag))",
+                "request.header(http::header::IF_MATCH, etag)",
+            )
+        ),
+    }
+    return [f"runtime contract mismatch: {name}" for name, ok in checks.items() if not ok]
 
 
 def check_repository(root: Path) -> CheckResult:
@@ -234,7 +318,11 @@ def check_repository(root: Path) -> CheckResult:
     manifest_path = root / "contracts/design-contract.json"
     if manifest_path.is_file():
         try:
-            failures.extend(check_contract(manifest_path.read_text(encoding="utf-8")))
+            manifest = manifest_path.read_text(encoding="utf-8")
+            contract_failures = check_contract(manifest)
+            failures.extend(contract_failures)
+            if not contract_failures:
+                failures.extend(check_runtime_contract(root, json.loads(manifest)))
         except (OSError, UnicodeError) as error:
             failures.append(f"cannot read design contract: {error}")
     return CheckResult(tuple(failures), checked, local_links)

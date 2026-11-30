@@ -213,7 +213,9 @@ impl Catalogue {
         key: &str,
         deadline: Instant,
     ) -> Result<Option<Version<Canonical<R>>>, CatalogueError> {
-        let stored = match self.objects.get(key, records::MAX_RECORD_BYTES, deadline) {
+        let stored = match scap_observe::measure(scap_observe::Stage::ObjectRead, || {
+            self.objects.get(key, records::MAX_RECORD_BYTES, deadline)
+        }) {
             Ok(stored) => stored,
             Err(StoreError::Missing) => return Ok(None),
             Err(error) => return Err(store_error(error)),
@@ -343,15 +345,14 @@ impl Catalogue {
         scope: &Scope,
         deadline: Instant,
     ) -> Result<Option<Snapshot>, CatalogueError> {
-        let stored =
-            match self
-                .objects
+        let stored = match scap_observe::measure(scap_observe::Stage::ObjectRead, || {
+            self.objects
                 .get(&format::head_key(scope), format::MAX_HEAD_BYTES, deadline)
-            {
-                Ok(stored) => stored,
-                Err(StoreError::Missing) => return Ok(None),
-                Err(error) => return Err(store_error(error)),
-            };
+        }) {
+            Ok(stored) => stored,
+            Err(StoreError::Missing) => return Ok(None),
+            Err(error) => return Err(store_error(error)),
+        };
         require(!stored.etag.is_empty())?;
         let head =
             format::decode_head_slot(&stored.bytes, scope).map_err(|_| CatalogueError::Corrupt)?;

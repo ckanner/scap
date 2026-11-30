@@ -195,6 +195,8 @@ pub struct Snapshot {
 
 pub struct Registry {
     state: Mutex<Snapshot>,
+    // Separate fixed snapshot: lifecycle v1 and lease ownership stay unchanged.
+    invocation: Option<Arc<scap_observe::Registry>>,
     /// Trace hooks use only their fixed local state and this sticky flag; they
     /// never take the aggregate lock while a production queue lock is held.
     invalid: AtomicBool,
@@ -235,8 +237,22 @@ impl Registry {
                     consumed_sizes: [Count(0); 64],
                 },
             }),
+            invocation: None,
             invalid: AtomicBool::new(false),
         }
+    }
+
+    pub(crate) fn with_invocation_stages(mut self, enabled: bool) -> Self {
+        self.invocation = enabled.then(|| Arc::new(scap_observe::Registry::new()));
+        self
+    }
+
+    pub(crate) fn invocation_snapshot(&self) -> Option<scap_observe::Snapshot> {
+        self.invocation.as_ref().map(|registry| registry.snapshot())
+    }
+
+    pub(crate) fn invocation_enabled(&self) -> bool {
+        self.invocation.is_some()
     }
 
     fn lock(&self) -> MutexGuard<'_, Snapshot> {
@@ -386,6 +402,18 @@ pub struct Trace {
 }
 
 impl Trace {
+    /// A capture owns diagnostic state only. In particular it does not clone
+    /// this trace or retain the original request's lease.
+    pub(crate) fn start_invocation(
+        &self,
+        cohort: scap_observe::Cohort,
+    ) -> Option<scap_observe::Invocation> {
+        self.registry
+            .invocation
+            .as_ref()
+            .map(|registry| registry.start(cohort))
+    }
+
     fn lock(&self) -> MutexGuard<'_, [Option<Instant>; 7]> {
         match self.times.lock() {
             Ok(times) => times,

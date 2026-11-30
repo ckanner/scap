@@ -1,8 +1,8 @@
 # SCAP 全新架构方案：S3 权威持久化与可丢弃计算
 
-- 提案日期：2026-11-05；实施映射更新：2026-11-09。
-- 状态：**目标架构已接受，S3 单库运行时、认证 HTTP 和 Node SDK 已实现；N1–N4 整体验收仍未完成**。关联 [ADR-0020](<../adr/0020-object-storage-native-authority.md>)、[ADR-0021](../adr/0021-object-native-runtime.md)和[ADR-0023](../adr/0023-authenticated-http-and-node-sdk.md)。
-- 历史提案基线：`f14b03d03d9216ea56b78aef9d71c5d78fd83645`；#31/#32 已合入。本批 #35 实现审查基线为 `5a04716a3f68ab51776c1ea8706097efe001fa2a`，合并状态及精确门禁见[当前验收](../engineering/discovery-recovery-validation.md)。
+- 提案日期：2026-11-05；当前实施映射更新：2026-11-30。
+- 状态：**目标架构已接受，提交/恢复、多库接入、owner/controller、显式 GC 和 S1/S2 已实现；整体产品与 N1–N4 的完整退出仍未完成**。关联 [ADR-0020](<../adr/0020-object-storage-native-authority.md>)、[ADR-0021](../adr/0021-object-native-runtime.md)和[ADR-0023](../adr/0023-authenticated-http-and-node-sdk.md)。
+- 当前审查基线：#72 合并主线 `ed4e40e961b4365eb92355ec2053c6402cc537f1`；完整已实现/已验收/剩余项见[11 月 30 日目标账本](../engineering/status-2026-11-30.md)。历史提案基线仍为 `f14b03d03d9216ea56b78aef9d71c5d78fd83645`；#35 当时的审查基线及证据保持[历史归属](../engineering/discovery-recovery-validation.md)。
 - 目标场景：大量独立用户／工作区数据库、低活跃比例、短事务、可接受有界冷启动的 SaaS 与 Personal Agent。
 - 用户范围确认：现有原型尚未投入使用，按 greenfield 重设计；**无需迁移、回退、旧格式、旧 SDK 或双后端兼容，可完全替换 Raft/RocksDB 架构**。
 - PR #16 的提交范围：完整方案与 ADR；该文档 PR 没有修改运行时代码或创建云资源。
@@ -17,10 +17,16 @@
 
 | 目标 | 当前实现 | 尚未完成的退出条件 |
 | --- | --- | --- |
-| S3 唯一数据库持久权威 | 正式 object authority、条件对象访问、原生提交 gate、请求结果与 owner fencing 已合入 | 完整 OT-01–OT-08、真实 AWS Standard 合同与独立并发历史审计 |
-| 可丢弃计算与容量 | 完整冷恢复、Session、增量数据树、默认 10 GiB 可配置配额，已有冻结候选的本地 1/10 GiB 证据；执行存储防护已通过 PR #28 的本地验收 | 冷恢复仍物化全库；新候选重新执行受影响门禁，不继承旧源码结果 |
-| 应用接入和多库服务 | 认证 HTTP、Node SDK、正式名称目录、有界数据库 actor、全目录发现及部署恢复已合入；本轮 PR #37–#39 增加资源边界和 owner 路由/显式协调 | 本轮完整组合验收、自动故障探测与 controller、更多负载下的冷热隔离、恢复风暴与活性 |
-| 长期运行 | 请求窗口、逻辑退休和分段索引已实现；PR #36 增加独立条件删除传输，PR #40 实现捕获的对象上下文，产品 GC 仍关闭。旧 generation/pin 本地候选当前无法取得 | 从可验证源码继续建设 storage generation/head serial/pin/freeze/drain、安全 GC、PITR、总存储与请求成本收敛 |
+| S3 唯一数据库持久权威 | 正式 object authority、条件对象访问、原生提交 gate、原结果、取消、owner fencing、可选同库独立事务 group commit 已合入并有对应本地故障合同 | 真实 AWS Standard/部署资格、完整阶段退出及新增代码各自的独立审计 |
+| 可丢弃计算与容量 | 完整冷恢复、Session、增量数据树、默认 10 GiB 可配置配额、执行存储防护、永久启动身份与自动新 ID；既有候选的容量证据保留来源 | 冷恢复仍物化全库；当前候选容量、真实挂载与冷启动风暴分别验收，不继承旧源码结果 |
+| 应用接入和多库服务 | 认证 HTTP、Node SDK、名称目录、actor、全目录发现/恢复、同库读池、owner plan/controller、受信有限动态 fleet 和内核资源准入均已合入 | 真实业务/SLO、持续负载与冷热活性；全局配置共识、自动扩缩容及每租户硬隔离是独立候选 |
+| 长期运行 | HEAD6 代际复制/持久 GC checkpoint、HEAD7 终态 seal、HEAD9 S1 retained roots 与 S2 新 Scope 完整恢复已实现；默认未授权物理删除 | 多轮 GC/成本收敛及维护政策、任意时间 PITR、目标删除权限与后端资格；既有 S2 不替代连续历史 |
+
+当前生产建库从 HEAD6 开始，解码接受 HEAD6–9；[机器合同](../../contracts/design-contract.json)
+与检查器已按实际生产者、解码器和 GC 接线核对。不能把旧 HEAD5 文档中的固定 `1/1`
+或“产品 GC 未实现”继续当成当前主线状态。
+接续先完成 invocation 内部有界计时，再按实测决定独立对象 I/O 小并发；
+[组宽比较](../engineering/group-width-validation-2026-11-23.md)已完成且未满足统一采用条件。
 
 2026-11-08 的 #31/#32 已完成必要本地门禁并合入，历史记录见[目录/actor 验收](../engineering/catalogue-actors-validation.md)。本批 #35 的 416 项单元、47 个生产文件四维覆盖、九个服务组合阶段及新部署恢复见[发现/恢复验收](../engineering/discovery-recovery-validation.md)。原失败与旧检查点保持其当时的状态，不从新运行结果倒推历史通过。
 
@@ -32,15 +38,15 @@
 | 旧容器与新容器同时存活 | 单库 HEAD 上的 owner epoch、原 ETag 和单调 revision fencing | 心跳/超时只触发接管判断，不授予提交权；迟到候选和丢响应必须保留原身份 |
 | 一个数据库只有一个有效写序列 | 将写入排队；以多个独立租户数据库并行扩展平台 | 扩容计算节点不会自动增加同一 HEAD 的发布速度；不把不同 SQLite 镜像的修改页面直接合并 |
 | 一个慢库拖住同进程其他库 | 有界准入、独立控制通道，并将活跃数据库执行隔离 | #32 已以有界 actor 解除固定 lane 阻塞；指定真实阻塞合同通过，CPU/S3/磁盘仍共享，不宣称全部负载活性或硬资源隔离 |
-| 每次写的对象请求成本 | 已有 128 KiB 增量数据块、COW 数据树和分段请求索引；SQL 一次调用可包含多个语句 | 索引插入只重写变化路径，冷恢复仍验证完整闭包；组提交与跨库打包尚未实现，不能据此推算收益 |
+| 每次写的对象请求成本 | 128 KiB 增量块、COW 树、分段请求索引、显式 SQL batch，以及默认关闭的同库独立事务 group commit | 逐成员对象工作仍存在；组宽 8→4 没有稳定整体收益；跨库 pack 未实现，不能预支成本下降 |
 | 大库冷启动 | 可丢弃缓存，校验对象闭包后重建 | 当前必须物化全库并做原生结构检查；尚无页懒加载，不能引用 Turso 的冷启动表现作为自身指标 |
-| 长期存储不断增长 | 关闭请求身份空间、保留旧请求退休语义 | 逻辑退休不删除 S3 对象；pin/generation、安全 GC、PITR 和多轮总成本收敛仍是上线门禁 |
+| 长期存储不断增长 | 窗口关闭、保留点、物理世代复制/退休、持久条件删除与重复 sweep 已实现 | 默认无 DELETE 权限；迟到 PUT 仍需公平重扫，永久身份另计，PITR/长期总成本和维护运营出口仍未完成 |
 
 不合批的单库提交率受 `执行 + 依赖持久化/回读 + HEAD CAS + 原生发布` 的串行关键路径限制。实际请求可以在不同库之间并行，但同一热点行的业务顺序、S3 延迟和单库发布顺序仍在。目标是大量低活跃租户的可维护存储，不承诺把 SQLite 变成任意负载的多主分布式 SQL。
 
 新鲜 HEAD 的强读与新提交都在线依赖 S3；S3/IAM/KMS/入口故障时失败关闭。增加服务副本能降低单计算进程故障的影响，不能消除共享区域存储故障。生产吞吐、p99、恢复时间和费用必须在目标 S3 产品与预先固定的负载下测量。
 
-当前机器合同见 [design-contract.json](../../contracts/design-contract.json)，历史证据及各自源码身份见[验证规范](../engineering/validation.md)。本轮遵循以下顺序：先固定本方案、[N1 真实生命周期合同](../engineering/n1-lifecycle-validation-plan.md)和[名称目录协议](name-catalogue-plan.md)，再验证并合入执行存储防护，随后完成 N1 合同、N2 目录与调度、N3 持续存储、N4 生产验收。具体候选和未运行项见[状态记录](../engineering/status-2026-11-09.md)与[路线图](../engineering/roadmap.md)。方案或文档合入不替代运行时验收。
+当前机器合同见 [design-contract.json](../../contracts/design-contract.json)，历史证据及各自源码身份见[验证规范](../engineering/validation.md)。N1 生命周期、N2 目录/调度及 N3 多项协议已分别交付，不能再次按早期开发顺序列为全部待实现。当前顺序及完整退出以[目标账本](../engineering/status-2026-11-30.md)和[路线图](../engineering/roadmap.md)为准；下文保留原目标、候选协议与历史阶段定义。方案或文档合入不替代运行时验收。本轮提交/合并约定也以最新目标账本为准，第 20 节的 2026-11-07 授权保留历史归属。
 
 后续详细实现合同见[全目录发现与恢复](catalogue-discovery-plan.md)、[分段索引、独立 storage generation、pin/GC 与 PITR](storage-reclamation-plan.md)。两份方案明确区分设计、开发、真实本地验收与 AWS 门禁。
 

@@ -206,7 +206,11 @@ impl<G: CommitGate + 'static> SqliteWriter<G> {
             return run;
         }
         let finalized = check_members(published_members, &group_interrupt)
-            .and_then(|()| effects.checkpoint(&self.connection))
+            .and_then(|()| {
+                scap_observe::measure(scap_observe::Stage::NativeCheckpoint, || {
+                    effects.checkpoint(&self.connection)
+                })
+            })
             .and_then(|()| check_members(published_members, &group_interrupt));
         if finalized.is_err() {
             run.outcome = Err(Error::CommittedButUnavailable);
@@ -230,8 +234,13 @@ impl<G: CommitGate + 'static> SqliteWriter<G> {
             query::check(interrupt)?;
             scap_sql::validate_statements(statements, self.limits.sql).map_err(Error::Sql)?;
             let result: TransactionResult =
-                sql::execute_transaction(&self.connection, statements, self.limits, interrupt)?;
-            let encoded = encode(&result, self.limits.sql).map_err(|error| match error {
+                scap_observe::measure(scap_observe::Stage::NativeSql, || {
+                    sql::execute_transaction(&self.connection, statements, self.limits, interrupt)
+                })?;
+            let encoded = scap_observe::measure(scap_observe::Stage::ResultEncode, || {
+                encode(&result, self.limits.sql)
+            })
+            .map_err(|error| match error {
                 scap_sql::SqlError::ResourceExhausted => Error::ResourceExhausted,
                 other => Error::Sql(other),
             })?;
@@ -241,7 +250,9 @@ impl<G: CommitGate + 'static> SqliteWriter<G> {
             }
             // Native success is recorded before any post-COMMIT interruption.
             // A later deadline cannot remove a committed member from the image.
-            effects.commit(&self.connection, interrupt)?;
+            scap_observe::measure(scap_observe::Stage::NativeCommit, || {
+                effects.commit(&self.connection, interrupt)
+            })?;
             Ok(encoded)
         })();
         let mut captured = self.state.borrow_mut().take_staging();

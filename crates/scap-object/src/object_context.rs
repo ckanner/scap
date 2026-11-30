@@ -239,10 +239,10 @@ impl ObjectContext {
             return error;
         }
         // No recursive failure classification, fresh authorization or Snapshot output.
-        let Ok(stored) = self
-            .objects
-            .get(&head_key(&self.scope), MAX_HEAD_BYTES, deadline)
-        else {
+        let Ok(stored) = scap_observe::measure(scap_observe::Stage::ObjectRead, || {
+            self.objects
+                .get(&head_key(&self.scope), MAX_HEAD_BYTES, deadline)
+        }) else {
             return error;
         };
         let head = match decode_head(&stored.bytes, &self.scope) {
@@ -301,10 +301,10 @@ impl ObjectContext {
     ) -> Result<T, Error> {
         let deadline = self.check(deadline)?;
         let key = object_key(&self.scope, self.storage_generation, hash);
-        let stored = self
-            .objects
-            .get(&key, MAX_OBJECT_BYTES, deadline)
-            .map_err(|error| self.source_error(error, deadline))?;
+        let stored = scap_observe::measure(scap_observe::Stage::ObjectRead, || {
+            self.objects.get(&key, MAX_OBJECT_BYTES, deadline)
+        })
+        .map_err(|error| self.source_error(error, deadline))?;
         if stored.bytes.len() > MAX_OBJECT_BYTES || digest(&stored.bytes) != hash {
             return Err(self.physical(Error::Format(crate::format::FormatError::Corrupt), deadline));
         }
@@ -324,17 +324,19 @@ impl ObjectContext {
     ) -> Result<(), Error> {
         let deadline = self.check(deadline)?;
         let key = object_key(&self.scope, self.storage_generation, hash);
-        match self.objects.put(&key, bytes, Condition::Absent, deadline) {
+        match scap_observe::measure(scap_observe::Stage::ImmutablePut, || {
+            self.objects.put(&key, bytes, Condition::Absent, deadline)
+        }) {
             Ok(_) | Err(StoreError::Conflict) => {}
             Err(error) => {
                 self.failed.store(true, Ordering::Release);
                 return Err(Error::Store(error));
             }
         }
-        let stored = self
-            .objects
-            .get(&key, MAX_OBJECT_BYTES, deadline)
-            .map_err(|error| self.source_error(error, deadline))?;
+        let stored = scap_observe::measure(scap_observe::Stage::ImmutableReadback, || {
+            self.objects.get(&key, MAX_OBJECT_BYTES, deadline)
+        })
+        .map_err(|error| self.source_error(error, deadline))?;
         if stored.bytes != bytes {
             if digest(&stored.bytes) != hash {
                 return Err(self.physical(Error::Corrupt, deadline));
@@ -370,13 +372,16 @@ impl DataObjects for ObjectContext {
     }
 
     fn save(&self, payload: Payload, deadline: Instant) -> Result<String, Error> {
-        let envelope = Envelope {
-            format: 2,
-            scope: self.scope.clone(),
-            payload,
-        };
-        let bytes = encode_object(&envelope).map_err(Error::Format)?;
-        let root = digest(&bytes);
+        let (bytes, root) = scap_observe::measure(scap_observe::Stage::ObjectEncode, || {
+            let envelope = Envelope {
+                format: 2,
+                scope: self.scope.clone(),
+                payload,
+            };
+            let bytes = encode_object(&envelope).map_err(Error::Format)?;
+            let root = digest(&bytes);
+            Ok::<_, Error>((bytes, root))
+        })?;
         self.save_raw(&root, &bytes, deadline)?;
         Ok(root)
     }

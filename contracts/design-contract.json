@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "status": "object-native-prototype",
   "implementation_complete": false,
   "authority": "s3-head-conditional-put",
@@ -15,11 +15,13 @@
   "storage": {
     "local_disk_authoritative": false,
     "immutable_create_only": true,
-    "physical_gc_implemented": false
+    "physical_gc_implemented": true,
+    "gc_enabled_by_default": false
   },
   "targets": {
     "aws_standard_validated": false,
-    "production_slo_validated": false
+    "production_slo_validated": false,
+    "long_running_gc_cost_validated": false
   },
   "scope": {
     "postgresql_in_initial_scope": false
@@ -41,7 +43,8 @@
     "dual_backend": false
   },
   "profile": {
-    "head_format": 5,
+    "initial_head_format": 6,
+    "supported_head_formats": [6, 7, 8, 9],
     "object_format": 2,
     "catalogue_format": 1,
     "page_size": 4096,

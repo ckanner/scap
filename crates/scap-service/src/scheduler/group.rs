@@ -119,7 +119,13 @@ impl Batch {
             // The independent guard owns only diagnostic state. On panic it
             // cannot refund or retain any member's native/input/output lease.
             let attempt = trace.map(|trace| trace.begin_group(members.len()));
-            (worker.execute_group(&mut members, self.limits), attempt)
+            let invocation =
+                trace.and_then(|trace| trace.start_invocation(scap_observe::Cohort::GroupAttempt));
+            let outcome = worker.execute_group(&mut members, self.limits);
+            if let Some(invocation) = invocation {
+                invocation.returned();
+            }
+            (outcome, attempt)
         };
         let results = match outcome {
             Outcome::Declined => {

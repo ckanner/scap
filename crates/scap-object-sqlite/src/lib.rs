@@ -206,15 +206,18 @@ impl<G: CommitGate + 'static> SqliteWriter<G> {
         self.stopped = true;
         scap_sql::validate_statements(statements, self.limits.sql).map_err(Error::Sql)?;
         self.state.borrow_mut().reset();
-        let result =
-            match sql::execute_transaction(&self.connection, statements, self.limits, &interrupt) {
-                Ok(result) => result,
-                Err(error) => {
-                    sql::rollback(&self.connection);
-                    return Err(self.state.borrow_mut().take_error(error));
-                }
-            };
-        let encoded = match encode(&result, self.limits.sql) {
+        let result = match scap_observe::measure(scap_observe::Stage::NativeSql, || {
+            sql::execute_transaction(&self.connection, statements, self.limits, &interrupt)
+        }) {
+            Ok(result) => result,
+            Err(error) => {
+                sql::rollback(&self.connection);
+                return Err(self.state.borrow_mut().take_error(error));
+            }
+        };
+        let encoded = match scap_observe::measure(scap_observe::Stage::ResultEncode, || {
+            encode(&result, self.limits.sql)
+        }) {
             Ok(encoded) => encoded,
             Err(error) => {
                 sql::rollback(&self.connection);
@@ -232,7 +235,9 @@ impl<G: CommitGate + 'static> SqliteWriter<G> {
             base_pages: self.pages,
             result: encoded,
         });
-        if let Err(error) = sql::commit(&self.connection, &interrupt) {
+        if let Err(error) = scap_observe::measure(scap_observe::Stage::NativeCommit, || {
+            sql::commit(&self.connection, &interrupt)
+        }) {
             sql::rollback(&self.connection);
             return self.finish(Err(error), &interrupt);
         }
@@ -259,16 +264,20 @@ impl<G: CommitGate + 'static> SqliteWriter<G> {
                     return Err(Error::CommittedButUnavailable);
                 }
                 query::check(interrupt).map_err(|_| Error::CommittedButUnavailable)?;
-                config::checkpoint(&*self.connection)
-                    .map_err(|_| Error::CommittedButUnavailable)?;
+                scap_observe::measure(scap_observe::Stage::NativeCheckpoint, || {
+                    config::checkpoint(&*self.connection)
+                })
+                .map_err(|_| Error::CommittedButUnavailable)?;
                 query::check(interrupt).map_err(|_| Error::CommittedButUnavailable)?;
                 // Only decide(), with an installed attempt, can accept.
                 let encoded = self.state.borrow_mut().attempt.take().unwrap().result;
-                let result = scap_sql::decode_result_with_memory_limit(
-                    &encoded,
-                    self.limits.sql,
-                    self.limits.result_memory_bytes,
-                )
+                let result = scap_observe::measure(scap_observe::Stage::ResultDecode, || {
+                    scap_sql::decode_result_with_memory_limit(
+                        &encoded,
+                        self.limits.sql,
+                        self.limits.result_memory_bytes,
+                    )
+                })
                 .map_err(|_| Error::CommittedButUnavailable)?;
                 query::check(interrupt).map_err(|_| Error::CommittedButUnavailable)?;
                 self.pages = pages;

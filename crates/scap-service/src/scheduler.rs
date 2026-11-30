@@ -778,10 +778,18 @@ fn perform(worker: &mut dyn Worker, job: &mut Job) -> Option<Result<Value, Failu
     if let Some(trace) = trace {
         trace.invocation_started();
     }
+    let invocation = if matches!(&call.action, crate::wire::Action::Execute { .. }) {
+        trace.and_then(|trace| trace.start_invocation(scap_observe::Cohort::SingleExecute))
+    } else {
+        None
+    };
     let result = match job.output.as_mut() {
         Some(output) => worker.execute_budgeted(&job.principal, call, job.deadline, output),
         None => worker.execute(&job.principal, call, job.deadline),
     };
+    if let Some(invocation) = invocation {
+        invocation.returned();
+    }
     if let Some(trace) = trace {
         trace.invocation_returned();
     }

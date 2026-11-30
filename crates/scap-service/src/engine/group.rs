@@ -168,11 +168,13 @@ fn group_committed(
 ) -> Result<Value, Failure> {
     // Decode only one typed graph at a time. The raw group is already bounded
     // by core; service JSON/backings retain each member's independent charge.
-    let result = scap_sql::decode_result_with_memory_limit(
-        &value.bytes,
-        scap_object::options::durable_sql_limits(),
-        memory,
-    )
+    let result = scap_observe::measure(scap_observe::Stage::ResultDecode, || {
+        scap_sql::decode_result_with_memory_limit(
+            &value.bytes,
+            scap_object::options::durable_sql_limits(),
+            memory,
+        )
+    })
     .map_err(|_| Failure {
         code: "COMMITTED_BUT_UNAVAILABLE",
         receipt: Some(Box::new(value.receipt.clone())),
